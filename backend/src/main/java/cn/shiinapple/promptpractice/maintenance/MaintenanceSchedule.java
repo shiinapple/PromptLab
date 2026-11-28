@@ -1,6 +1,5 @@
 package cn.shiinapple.promptpractice.maintenance;
 
-import cn.shiinapple.promptpractice.auth.AccountDeletion;
 import cn.shiinapple.promptpractice.auth.Sessions;
 import cn.shiinapple.promptpractice.practice.PracticeError;
 import org.slf4j.Logger;
@@ -17,12 +16,10 @@ class MaintenanceSchedule {
     private static final Logger LOG = LoggerFactory.getLogger(MaintenanceSchedule.class);
     private final RunMaintenance runs;
     private final Sessions sessions;
-    private final AccountDeletion deletions;
 
-    MaintenanceSchedule(RunMaintenance runs, Sessions sessions, AccountDeletion deletions) {
+    MaintenanceSchedule(RunMaintenance runs, Sessions sessions) {
         this.runs = runs;
         this.sessions = sessions;
-        this.deletions = deletions;
     }
 
     @Scheduled(initialDelayString = "${prompt-practice.maintenance.interval:60s}",
@@ -40,16 +37,5 @@ class MaintenanceSchedule {
             fixedDelayString = "${prompt-practice.maintenance.session-recheck:5s}")
     void revokeSessions() {
         sessions.revokeInactive();
-    }
-
-    @Scheduled(initialDelayString = "${prompt-practice.maintenance.account-deletion-interval:60s}",
-            fixedDelayString = "${prompt-practice.maintenance.account-deletion-interval:60s}")
-    void deleteDueAccounts() {
-        try {
-            deletions.deleteDue();
-        } catch (PracticeError error) {
-            if (!"TEMPORARILY_UNAVAILABLE".equals(error.getMessage())) throw error;
-            LOG.warn("Account deletion will retry after SQLite is busy");
-        }
     }
 }
