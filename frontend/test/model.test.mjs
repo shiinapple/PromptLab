@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ConnectionStore, normalizeBase } from '../src/model/connection.ts'
-import { DirectTransport } from '../src/model/direct.ts'
+import { DirectTransport, ModelError } from '../src/model/direct.ts'
+import { modelMessage } from '../src/model/copy.ts'
+import { setLocale } from '../src/i18n/locale.ts'
 
 const origin = 'http://127.0.0.1:5173'
 const base = 'http://localhost:8081/v1'
@@ -201,6 +203,17 @@ test('cancellation after partial text prevents success even with an already buff
     signal: controller.signal,
     onText: text => { assert.equal(text, 'partial'); controller.abort() },
   }), { code: 'CANCELED' })
+})
+
+test('canceled copy warns that upstream billing is not guaranteed to stop', () => {
+  try {
+    setLocale('zh-CN', { persist: false })
+    assert.match(modelMessage(new ModelError('CANCELED')), /不保证上游停止计费/)
+    setLocale('en', { persist: false })
+    assert.match(modelMessage(new ModelError('CANCELED')), /does not guarantee that the provider stopped billing/)
+  } finally {
+    setLocale('zh-CN', { persist: false })
+  }
 })
 
 test('first effective event and idle timeouts abort active reads', async context => {
