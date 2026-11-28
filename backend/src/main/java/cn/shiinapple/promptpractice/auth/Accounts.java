@@ -8,21 +8,25 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import cn.shiinapple.promptpractice.common.SqliteWrites;
 import cn.shiinapple.promptpractice.practice.PracticeError;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @Service
 public class Accounts {
     private static final Pattern EMAIL = Pattern.compile("[^\\s@\\p{Cntrl}]+@[^\\s@\\p{Cntrl}]+");
     private final JdbcClient jdbc;
+    private final SqliteWrites writes;
     private final PasswordEncoder passwords = Pbkdf2PasswordEncoder.defaultsForSpringSecurity_v5_8();
     private final String dummyHash = passwords.encode(UUID.randomUUID().toString());
 
-    Accounts(JdbcClient jdbc) {
+    Accounts(JdbcClient jdbc, PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
+        this.writes = new SqliteWrites(transactions, jdbc);
     }
 
     public static String normalizeEmail(String email) {
@@ -72,6 +76,12 @@ public class Accounts {
         int deleted = jdbc.sql("DELETE FROM users WHERE email_normalized = ? AND state = 'DISABLED'")
                 .param(normalizeEmail(email)).update();
         if (deleted == 0) throw new PracticeError(409, "ACCOUNT_NOT_DISABLED_OR_MISSING");
+    }
+
+    void deleteActive(String id) {
+        int deleted = writes.execute(() -> jdbc.sql("DELETE FROM users WHERE id = ? AND state = 'ACTIVE'")
+                .param(id).update());
+        if (deleted == 0) throw new PracticeError(401, "AUTH_REQUIRED");
     }
 
     record Profile(String userId, String email) {

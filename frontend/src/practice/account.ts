@@ -77,4 +77,7 @@ export const archiveRun = (runId: string) => post<Submission>('/api/submissions'
 export const unarchive = (submissionId: string) => send<void>('DELETE', `/api/submissions/${encodeURIComponent(submissionId)}`)
 
 /** D20：确认后立即删除账户及关联数据，服务端同时撤销会话；不提供撤回。 */
-export const deleteAccount = () => post<void>('/api/account/deletion', {})
+export async function deleteAccount() {
+  await post<void>('/api/account/deletion', {})
+  refreshCsrf()
+}

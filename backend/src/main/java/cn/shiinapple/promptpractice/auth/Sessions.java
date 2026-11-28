@@ -41,6 +41,11 @@ public class Sessions {
     void verifyCsrf(HttpServletRequest request) {
         String supplied = request.getHeader(HEADER);
         String expected = (String) attribute(request.getSession(false), CSRF);
+        var checked = profile(request);
+        // Deletion can invalidate the session between the active-account check and CSRF verification.
+        if (expected == null && checked != null && accounts.active(checked.userId()).isEmpty()) {
+            throw new PracticeError(401, "AUTH_REQUIRED");
+        }
         if (supplied == null || expected == null || !MessageDigest.isEqual(
                 supplied.getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8))) {
             throw new PracticeError(403, "CSRF_INVALID");
@@ -55,8 +60,13 @@ public class Sessions {
             if (accounts.active(id).isEmpty()) throw new PracticeError(401, "INVALID_CREDENTIALS");
             request.changeSessionId();
             session.removeAttribute(SUBJECT);
-            session.setAttribute(SUBJECT, new Binding(id));
             session.setAttribute(CSRF, UUID.randomUUID().toString());
+            session.setAttribute(SUBJECT, new Binding(id));
+            // Deletion may have committed before this session was registered for revocation.
+            if (accounts.active(id).isEmpty()) {
+                revoke(id);
+                throw new PracticeError(401, "INVALID_CREDENTIALS");
+            }
         }
     }
 
@@ -84,7 +94,7 @@ public class Sessions {
         }
     }
 
-    private void revoke(String id) {
+    void revoke(String id) {
         var sessions = authenticated.remove(id);
         if (sessions != null) sessions.forEach(Sessions::invalidate);
     }
