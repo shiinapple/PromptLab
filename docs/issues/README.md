@@ -16,6 +16,7 @@
 | [010](010-problem-query-locale-validation.md) | 题目查询的 locale 校验 | 接口契约 | FIXED | M5-01 |
 | [011](011-settings-locale-error-code.md) | PATCH settings 的非法 locale 错误码 | 接口契约 | FIXED | M5-01 |
 | [012](012-direct-error-stale-locale.md) | 切换语言后直连错误提示残留旧语言 | 双语显示 | FIXED | M5-02 |
+| [017](017-m6-03-load-login-rate-limit.md) | 压测同时建立会话时触发登录频控 | 压测准备 | FIXED | M6-03 |
 
 状态为 `OPEN`、`FIXED`（附测试证据）或 `WONTFIX`（附原因）。新问题接着编号，修复后保留文件。
 
