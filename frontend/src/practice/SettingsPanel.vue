@@ -7,7 +7,7 @@ import { t } from '../model/copy'
 import { setLocale } from '../i18n/locale'
 import AccountDeletion from './AccountDeletion.vue'
 
-const emit = defineEmits<{ saved: [settings: Settings]; close: [] }>()
+const emit = defineEmits<{ saved: [settings: Settings]; close: []; deleted: [] }>()
 
 const locale = ref<Locale>('zh-CN')
 const fontSize = ref<number>(DEFAULT_PREFS.fontSize)
@@ -102,6 +102,6 @@ async function save() {
       <p v-if="notice" class="help" role="status">{{ notice }}</p>
       <button type="submit" :disabled="busy">{{ t('保存偏好', 'Save preferences') }}</button>
     </form>
-    <AccountDeletion />
+    <AccountDeletion @deleted="$emit('deleted')" />
   </section>
 </template>

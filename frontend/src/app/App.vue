@@ -24,7 +24,7 @@ const {
   manual: { raw, confirmed, edit, importFile, grade },
   problems, problem, historical, publicCase, run, runGrading, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
   load, selectProblem, selectCase, setMode, freeze, copyText, download,
-  accountMode, profile, authRequired, conflict, draftSaving, historyRevision, openRun, signedIn, signOut, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
+  accountMode, profile, authRequired, conflict, draftSaving, historyRevision, openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
 } = usePractice()
 
 const currentLocale = computed(() => getLocale())
@@ -63,6 +63,11 @@ watch(profile, async current => {
     editorPrefs.value = {}
   }
 }, { immediate: true })
+function onAccountDeleted() {
+  prefsOpen.value = false
+  accountDeleted()
+}
+
 function onPrefsSaved(saved: Settings) {
   editorPrefs.value = saved.editorPrefs
 }
@@ -110,7 +115,7 @@ function onPrefsSaved(saved: Settings) {
         @saved="syncConnection" @close="closeSettings" />
     </div>
     <SettingsPanel v-if="accountMode && prefsOpen && profile" id="settings-panel"
-      @saved="onPrefsSaved" @close="prefsOpen = false" />
+      @saved="onPrefsSaved" @close="prefsOpen = false" @deleted="onAccountDeleted" />
     <nav v-if="problems.length" class="run-options" :aria-label="t('题目列表', 'Problems')">
       <button v-for="item in problems" :key="item.problemId" type="button" :disabled="loading"
         :aria-pressed="problem?.problemId === item.problemId" @click="selectProblem(item.problemId)">

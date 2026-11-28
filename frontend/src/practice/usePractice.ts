@@ -383,19 +383,29 @@ export function usePractice() {
     await load()
   }
 
+  /** 清空账号相关的前端状态，回到登录态。 */
+  function clearAccountState() {
+    profile.value = undefined
+    authRequired.value = true
+    problem.value = undefined
+    run.value = undefined
+    prompt.value = ''
+    conflict.value = undefined
+    saved.clear()
+    revisions.clear()
+  }
+
   async function signOut() {
     await feedback.action(async () => {
       await flushDraft().catch(() => undefined)
       await endSession().catch(() => undefined)
-      profile.value = undefined
-      authRequired.value = true
-      problem.value = undefined
-      run.value = undefined
-      prompt.value = ''
-      conflict.value = undefined
-      saved.clear()
-      revisions.clear()
+      clearAccountState()
     })
+  }
+
+  /** 账号已被服务端删除（会话已撤销），不再调用退出接口，只清理本地状态。 */
+  function accountDeleted() {
+    clearAccountState()
   }
 
   const onAuthRequired = () => {
@@ -430,6 +440,6 @@ export function usePractice() {
     problems, problem, historical, publicCase, run, runGrading, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
     accountMode, profile, authRequired, conflict, draftSaving, historyRevision,
     load, selectProblem, selectCase, setMode, freeze, copyText, download,
-    openRun, signedIn, signOut, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
+    openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
   }
 }
