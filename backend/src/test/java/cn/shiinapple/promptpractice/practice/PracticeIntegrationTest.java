@@ -258,6 +258,31 @@ class PracticeIntegrationTest {
     }
 
     @Test
+    void cancelsDirectRunWithoutStoringPartialOutputOrJudging() throws Exception {
+        var direct = new java.util.HashMap<>(createBody("{{requirement}}"));
+        direct.put("mode", "DIRECT");
+        var created = post("/api/runs", direct, UUID.randomUUID().toString(), token);
+        assertThat(created.status()).isEqualTo(201);
+        String runPath = "/api/runs/" + id(created);
+        String resultPath = runPath + "/result";
+
+        var partial = post(resultPath, Map.of("status", "CANCELED", "rawOutput", "{"), null, token);
+        assertThat(partial.status()).isEqualTo(400);
+        assertThat(partial.body().path("code").stringValue()).isEqualTo("UNKNOWN_FIELD");
+        assertThat(get(runPath).body().path("status").stringValue()).isEqualTo("PENDING");
+
+        var cancellation = Map.of("status", "CANCELED");
+        var canceled = post(resultPath, cancellation, null, token);
+        assertThat(canceled.status()).isEqualTo(200);
+        assertThat(canceled.body().path("status").stringValue()).isEqualTo("CANCELED");
+        assertThat(canceled.body().path("rawOutput").isNull()).isTrue();
+        assertThat(canceled.body().path("verdict").isNull()).isTrue();
+        assertThat(post(resultPath, cancellation, null, token)).isEqualTo(canceled);
+        assertThat(complete(id(created), "{}").status()).isEqualTo(409);
+        assertThat(get(runPath).body()).isEqualTo(canceled.body());
+    }
+
+    @Test
     void guardsMutationAndRejectsBadFieldsAndOversizeAtBothLevels() throws Exception {
         String key = UUID.randomUUID().toString();
         assertThat(post("/api/runs", createBody("{{requirement}}"), key, null).status()).isEqualTo(403);

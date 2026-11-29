@@ -18,6 +18,17 @@
 
 上述记录覆盖 M1 本地 D0。Windows PowerShell 和真实网关未运行。
 
+## 2026-11-28 M6-06 跨平台复核
+
+| 环境 | 命令 | 退出码和结果 |
+|---|---|---|
+| macOS 26.5.2 arm64、Bash 3.2.57、系统 curl 8.7.1 | `python3 poc/d0/bash_mock.py` | 0，8/8 |
+| Debian 12.15 aarch64、Bash 5.2.15、curl 7.88.1 | `docker run --rm --pull=never --network none -v "$PWD:/repo:ro" -w /repo python:3.12-bookworm python3 poc/d0/bash_mock.py` | 0，8/8 |
+
+两端验证无凭据、虚构凭据、401、302、超时、响应截断、1 MiB 分块响应和超出 1 字节。三个成功场景生成独立文件。失败场景不发布文件，临时文件清理。成功响应逐字符比对，Mock 只在鉴权场景收到凭据，脚本输出未显示其值。Bash 限制临时文件大小，旧 curl 也能拦截超限分块响应。[问题 015](../issues/015-d0-curl-chunked-size-limit.md)
+
+Windows PowerShell 未验证，按 Q19 采用复制粘贴或第三方工具兜底。真实网关未运行。
+
 ## 2026-11-26 M2 四来源验收
 
 `npm --prefix frontend run test:e2e` 退出 0。同一份样题 002 正文含 CRLF、前后空白与制表符，经普通 Chat Completions、SSE、D0 JSON 文件及整段剪贴板粘贴进入四条独立运行。四个运行读回的 `rawOutput`、`verdict`、`checks` 逐项相同。普通与 SSE 发出的 messages 同各自平台快照及前端预览相同。

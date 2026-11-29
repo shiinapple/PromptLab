@@ -9,12 +9,15 @@
 ```bash
 (
   set +x
+  set +o posix
   set -o pipefail
   base='http://127.0.0.1:11434/v1'
   request='request.json'
   [[ -r "$request" ]] || { printf 'Request file missing\n' >&2; exit 1; }
   run_dir=$(mktemp -d ./promptlab-run.XXXXXXXX) || exit 1
   trap 'rm -f -- "$run_dir/body.tmp"' EXIT
+  # Bash uses KiB blocks outside POSIX mode. Cap the file even for chunked replies.
+  ulimit -S -f 1024 || exit 1
 
   unset key
   IFS= read -r -s -p 'API Key (Enter for no auth): ' key || exit 1
@@ -42,7 +45,7 @@
 )
 ```
 
-无鉴权时可直接回车，脚本只发 Content-Type 请求头。只用无鉴权网关时，可删除从 unset key 到 printf 换行的输入部分，再用以下两行替换 if/else 鉴权分支以及其后的 unset key。保留 args 数组和文件、HTTP 状态检查。
+无鉴权时可直接回车，脚本只发 Content-Type 请求头。Bash 同时限制临时响应文件为 1 MiB，覆盖旧版 curl 收到分块响应的情况。只用无鉴权网关时，可删除从 unset key 到 printf 换行的输入部分，再用以下两行替换 if/else 鉴权分支以及其后的 unset key。保留 args 数组和文件、HTTP 状态检查。
 
 ```bash
 status=$(curl -q "${args[@]}" "${base%/}/chat/completions")

@@ -17,6 +17,7 @@
 | [011](011-settings-locale-error-code.md) | PATCH settings 的非法 locale 错误码 | 接口契约 | FIXED | M5-01 |
 | [012](012-direct-error-stale-locale.md) | 切换语言后直连错误提示残留旧语言 | 双语显示 | FIXED | M5-02 |
 | [013](013-direct-cancel-billing-notice.md) | 直连取消缺少上游计费提示 | 用户费用提示 | FIXED | M6-02 |
+| [015](015-d0-curl-chunked-size-limit.md) | Bash 脚本超限分块响应的文件约束 | D0 导入 | FIXED | M6-06 |
 | [016](016-lab-spa-missing-csp.md) | lab HTML 缺少 CSP 和 Referrer-Policy | 部署配置 | FIXED | M6-02 |
 | [017](017-m6-03-load-login-rate-limit.md) | 压测同时建立会话时触发登录频控 | 压测准备 | FIXED | M6-03 |
 

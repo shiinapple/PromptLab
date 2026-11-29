@@ -14,11 +14,13 @@ POC-04 为 M0 提供了 Java 与 SQLite 基线。更换核心依赖时，用临�
 | [02](validation/POC-02.md) | 独立 Mock 11/11；M2 正式 SPA 凭据与候选 CSP 本机 PASS | M4 接入真实账号会话。M6 在目标 Nginx 与 HTTPS 浏览器组合验证 CSP、跨标签会话行为与可用网关。 |
 | [03](validation/POC-03.md) | 主实验 108/108 已结项；T3 仅本次端点观察 | 保留历史，出现新教学目标或明确的模型差异问题时才扩展。 |
 | [04](validation/POC-04.md) | 本机及受限 Linux 容器各 10/10 | M0 用正式工程复核连接与迁移；M6/M7 用代表性并发、真实规模数据、主机磁盘和部署共存环境测长负载、恢复、异常重启。 |
-| [05](validation/POC-05.md) | 样题 002 本机 PASS | 严格 JSON、Schema 子集、禁远程引用及单请求限额已验证。极限并发放 M6。 |
-| [06](validation/POC-06.md) | 本地 D0 与 Bash Mock PASS；M2 四来源一致性 PASS | Windows PowerShell、真实网关和跨平台验证待执行。 |
+| [05](validation/POC-05.md) | 样题 002 本机 PASS，M6 16 线程共 640 次边界判题通过 | [M6-03](validation/M6-03.md)已完成目标机 HTTP 并发和长时 Mock 负载。 |
+| [06](validation/POC-06.md) | M2 四来源一致性、本轮 macOS 与 Debian Bash Mock 各 8/8 | Windows PowerShell 和本轮真实网关未验证。 |
 | [07](validation/POC-07.md) | NOT_RUN，独立后置 | 003 准备发布时用一张受信虚构题图和一个授权视觉端点，对 MIME、大小、快照、直连与 D0 验证。 |
 
 ## 目标环境复验
+
+2026-11-28 的追加证据见 [M6-02 响应头与 Mock SSE](validation/M6-02.md)、[M6-04 本机安全复验](validation/M6-04.md)、[M6-05 本机恢复回滚](validation/M6-05.md) 和 [M6-06 macOS/Linux D0](validation/POC-06.md#2026-11-28-m6-06-跨平台复核)。lab HTML 缺 CSP 和 Referrer-Policy，见[问题 016](issues/016-lab-spa-missing-csp.md)。
 
 | 验证范围（见上表安排） | 操作与通过标准 |
 |---|---|
