@@ -1,0 +1,6 @@
+{"id":"8973182997","kind":"rule","text":"frontend/、E2E 和验证文档由 Claude 负责，不要修改。","files":["frontend/、E2E"],"date":"2026-11-28","from":"01a2221e-576c-7f81-8eec-70aefc9aa0b3"}
+{"id":"ce5ab3e6a0","kind":"rule","text":"只提交与 M6-08 后端相关的文件，不要提交 docs/personal/、docs/agent/、.deja/ 或与本任务无关的改动。","files":["docs/personal/、docs/agent/、.deja"],"symbols":["feat(backend): add account deletion with grace period\\","Co-Authored-By: Claude Haiku 5.5 \\\u003cnoreply@anthropic.com\u003e\\"],"date":"2026-11-28","from":"01a22250-e4fe-7080-90c2-23a3f6325bd4"}
+{"id":"eca0782a7f","kind":"rule","text":"请基于 codex/m6 修改，不要改 codex/m4。","files":["codex/m6","codex/m4。"],"date":"2026-11-28","from":"01a222a5-ad76-7090-8e89-fe54726286bc"}
+{"id":"6c76769e8c","kind":"rule","text":"\\- 前端 frontend/ 归 Claude 负责，不要改动。","files":["frontend"],"date":"2026-11-29","from":"01a2260a-f2b0-74c2-a4bb-10f2b4fca44d"}
+{"id":"ee9b51d2b3","kind":"rule","text":"UI 或后端有缺陷就不要改 UI（前端由 Claude 负责），把问题写到 docs/issues/ 下新的编号文件，并在回复里说明。","files":["docs/issues"],"date":"2026-11-29","from":"01a226a4-34b5-73c2-a197-5e43b79be3ec"}
+{"id":"2cef117016","kind":"rule","text":"\\- 不要修改 frontend/src 下的界面或业务逻辑代码；","files":["frontend/src"],"date":"2026-11-29","from":"01a226a4-34b5-73c2-a197-5e43b79be3ec"}

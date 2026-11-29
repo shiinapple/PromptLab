@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { randomUUID } from 'node:crypto'
+import { allOutputs, copyManualRequests, manualOutputs } from './manual-e2e.mjs'
 import { modelMock } from './model-mock.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -155,15 +156,20 @@ try {
   async function clickText(text) {
     await page(`[...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(text)}).click()`)
   }
-  async function fileInput(filename) {
-    const { root: document } = await send('DOM.getDocument')
-    const { nodeId } = await send('DOM.querySelector', { nodeId: document.nodeId, selector: '#response-file' })
-    await send('DOM.setFileInputFiles', { nodeId, files: [filename] })
+  // 测试全部用例结束后才会出现汇总通知；单用例失败不会提前结束批次。
+  async function waitBatchEnded() {
+    await waitFor("[...document.querySelectorAll('[role=status]')].some(node => node.textContent.includes('测试结束'))", 'batch finished')
+  }
+  const copyRequests = () => copyManualRequests({ page, waitFor, clickText, cdp: send, browserCdp: send })
+  async function paste(output) {
+    const requests = await copyRequests()
+    const outputFor = Array.isArray(output) ? index => output[index] : () => output
+    await change(allOutputs, manualOutputs(requests, outputFor))
+    return requests.map(({ runId }) => runId)
   }
   async function confirmGrade(verdict) {
-    assert.equal(await page("document.querySelector('#grade').disabled"), true)
-    await page("document.querySelector('#confirm').click()")
-    await waitFor("document.querySelector('#grade')?.disabled === false", 'confirmation enables submission')
+    // 批次中的每个用例都填入正文后才能一次提交。
+    await waitFor("document.querySelector('#grade')?.disabled === false", 'all outputs filled enable submission')
     await page("document.querySelector('#grade').click()")
     await waitFor(`document.querySelector('#run-status')?.textContent.trim() === ${JSON.stringify(verdict)}`, verdict)
   }
@@ -176,31 +182,34 @@ try {
     if (method === 'Network.requestWillBeSentExtraInfo') networkHeaders.set(params.requestId, params.headers)
   })
   await send('Network.enable', { maxPostDataSize: 2_000_000 })
-  await send('Page.navigate', { url: origin })
+  await send('Page.navigate', { url: origin + '/?problem=001' })
   await waitFor("document.querySelector('h1')?.textContent === '月港酒馆的守夜人'", 'first published problem')
-  assert.equal(await page("document.querySelector('label[for=prompt]').textContent"), 'System Prompt')
+  assert.equal(await page("document.querySelector('label[for=prompt]').textContent"), '系统提示词')
   const tavernDraft = '你是艾琳。只输出 JSON。'
   const testDraft = '保留 002 草稿 {{requirement}}'
   await change('#prompt', tavernDraft)
-  await clickText('创建运行')
+  await clickText('创建全部运行')
   await waitFor("document.querySelector('#run-status')?.textContent.trim() === '等待导入'", '001 pending run')
   const tavernRun = await page("new URL(location.href).searchParams.get('run')")
   assert.deepEqual(await page("JSON.parse(document.querySelector('#frozen-request').textContent).messages"), [
     { role: 'system', content: tavernDraft },
     { role: 'user', content: '外面下了很大的雨，我可以在这里待到天亮吗？' },
   ])
-  await clickText('002 · 需求转测试用例')
+  await clickText('题库')
+  await clickText('需求转测试用例')
   await waitFor("document.querySelector('h1')?.textContent === '需求转测试用例'", 'switch to 002')
   await change('#prompt', testDraft)
   const pendingTavern = await (await fetch(`${origin}/api/runs/${tavernRun}`)).json()
   assert.equal(pendingTavern.problemId, '001')
   assert.equal(pendingTavern.status, 'PENDING')
   assert.match(await page("document.querySelector('#run-id').textContent"), /^001 ·/)
-  await change('#raw', '{"name":"艾琳","reply":"去炉火边坐吧。"}')
+  await paste('{"name":"艾琳","reply":"去炉火边坐吧。"}')
   await confirmGrade('JSON 格式通过；人设表现未自动评价')
-  await clickText('001 · 月港酒馆的守夜人')
+  await clickText('题库')
+  await clickText('月港酒馆的守夜人')
   await waitFor(`document.querySelector('#prompt')?.value === ${JSON.stringify(tavernDraft)}`, '001 draft restored')
-  await clickText('002 · 需求转测试用例')
+  await clickText('题库')
+  await clickText('需求转测试用例')
   await waitFor(`document.querySelector('#prompt')?.value === ${JSON.stringify(testDraft)}`, '002 draft restored')
   await send('Page.navigate', { url: origin + '/?problem=002&run=' + tavernRun })
   await waitFor("document.querySelector('h1')?.textContent === '月港酒馆的守夜人'", 'run determines problem on reload')
@@ -214,49 +223,35 @@ try {
   assert.match(await page("document.querySelector('.field-error').textContent"), /requirement/)
   await change('#prompt', '版本一 {{requirement}}')
   const preview = await page("JSON.parse(document.querySelector('#preview').textContent)")
-  await clickText('创建运行')
+  await clickText('创建全部运行')
   await waitFor("document.querySelector('#run-status')?.textContent.trim() === '等待导入'", 'frozen run')
   const firstRun = await page("new URL(location.href).searchParams.get('run')")
   const request = await page("JSON.parse(document.querySelector('#frozen-request').textContent)")
   assert.deepEqual(request, { model: 'YOUR_MODEL', messages: preview, stream: false })
-  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temp })
-  await clickText('下载请求')
-  const requestFile = join(temp, `request-case-1-${firstRun}.json`)
-  await until(() => access(requestFile).then(() => true, () => false), 'request file')
-  assert.deepEqual(JSON.parse(await readFile(requestFile, 'utf8')), request)
-  await send('Browser.grantPermissions', { origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] })
-  await send('Page.bringToFront')
-  await clickText('复制请求')
-  await waitFor("document.querySelector('[role=status]')?.textContent === '请求已复制。'", 'copied request')
-  assert.deepEqual(JSON.parse(await page('navigator.clipboard.readText()')), request)
-  console.log('PASS preview, frozen snapshot, downloaded and copied request agree')
+  const firstRequests = await copyRequests()
+  assert.equal(firstRequests[0].runId, firstRun)
+  assert.deepEqual(firstRequests[0].request, request)
+  console.log('PASS preview, frozen snapshot and copied terminal request agree')
 
   const fixtures = JSON.parse(await readFile(join(root, 'content/problems/002/v1/fixtures/case-1.json'), 'utf8'))
   const raw = ' \r\n' + fixtures[0].rawOutput + '\n\t '
-  const failedFile = join(temp, 'failed.json')
-  const successFile = join(temp, 'response.json')
-  const envelope = (content, reason) => JSON.stringify({ choices: [{ finish_reason: reason, message: { content } }] })
-  await writeFile(failedFile, envelope(raw, 'length'))
-  await fileInput(failedFile)
-  await waitFor("document.querySelector('[role=alert]')?.textContent.includes('未正常结束')", 'truncation rejected')
-  assert.equal(await page("document.querySelector('#raw').value"), '')
+  assert.equal(firstRequests.length, 2)
+  assert.equal(await page("document.querySelector('#grade').disabled"), true)
+  await change(allOutputs, manualOutputs(firstRequests.slice(0, 1), () => raw))
+  assert.equal(await page("document.querySelector('#grade').disabled"), true)
   assert.equal(await page("document.querySelector('#run-status').textContent.trim()"), '等待导入')
-  await writeFile(successFile, envelope(raw, 'stop'))
-  await fileInput(successFile)
-  await waitFor("document.querySelector('#confirm')?.disabled === false", 'file imported')
+  // 记录缺项提示后继续验证完整输入和后续场景，最后仍将缺失提示计为失败。
+  const missingOutputAlert = await waitFor("document.querySelector('#manual-output-error')?.textContent", 'missing output alert')
+  await change(allOutputs, manualOutputs(firstRequests, () => raw))
   await confirmGrade('通过')
   assert.equal(await page("document.querySelector('#graded-raw').textContent"), raw)
-  console.log('PASS truncated envelope never grades, valid file retains original text')
+  console.log('PASS incomplete output cannot grade, complete output retains original text')
 
   await change('#prompt', '版本二 {{requirement}}')
-  await clickText('新建运行')
+  await clickText('新建全部运行')
   await waitFor(`new URL(location.href).searchParams.get('run') !== ${JSON.stringify(firstRun)}`, 'new run')
   const second = await page("new URL(location.href).searchParams.get('run')")
   assert.match(await page("JSON.parse(document.querySelector('#frozen-request').textContent).messages[0].content"), /^版本二/)
-  async function paste(text) {
-    await page(`(() => { const data = new DataTransfer(); data.setData('text/plain', ${JSON.stringify(text)});
-      document.querySelector('#raw').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data })); })()`)
-  }
   await paste(raw)
   await confirmGrade('通过')
   assert.equal(await page("document.querySelector('#graded-raw').textContent"), raw)
@@ -264,18 +259,18 @@ try {
   const current = await (await fetch(`${origin}/api/runs/${second}`)).json()
   assert.deepEqual([current.rawOutput, current.verdict, current.checks], [previous.rawOutput, previous.verdict, previous.checks])
   assert.match(previous.messages[0].content, /^版本一/)
-  console.log('PASS paste and file preserve the same result on independent immutable runs')
+  console.log('PASS complete outputs preserve the same result on independent immutable runs')
 
-  await clickText('新建运行')
-  await waitFor("document.querySelector('#raw') !== null", 'third run')
+  await clickText('新建全部运行')
+  await waitFor("document.querySelector('#grade') !== null", 'third run')
   await paste(fixtures[3].rawOutput)
   await confirmGrade('答案错误')
   assert.match(await page("document.querySelector('.checks .field-error').textContent"), /长度 5 应为 false/)
   await send('Page.reload')
   await waitFor("document.querySelector('#run-status')?.textContent.trim() === '答案错误'", 'reload saved verdict')
   assert.equal(await page("document.querySelector('#graded-raw').textContent"), fixtures[3].rawOutput)
-  await clickText('新建运行')
-  await waitFor("document.querySelector('#raw') !== null", 'fourth run')
+  await clickText('新建全部运行')
+  await waitFor("document.querySelector('#grade') !== null", 'fourth run')
   await paste(fixtures[1].rawOutput)
   await confirmGrade('格式错误')
   assert.equal(await page("document.querySelector('#graded-raw').textContent"), fixtures[1].rawOutput)
@@ -297,14 +292,14 @@ try {
   const runId = () => page("new URL(location.href).searchParams.get('run')")
   async function startDirect() {
     const before = await runId()
-    await clickText('运行并判题')
+    await clickText('测试全部用例')
     await waitFor(`new URL(location.href).searchParams.get('run') !== ${JSON.stringify(before)}`, 'new direct run')
   }
   const persisted = async () => (await fetch(`${origin}/api/runs/${await runId()}`)).json()
   const status = text => waitFor(`document.querySelector('#run-status')?.textContent.trim() === ${JSON.stringify(text)}`, text)
   const resultState = ({ rawOutput, verdict, checks }) => [rawOutput, verdict, checks]
   const saveConnection = () => clickText('保存连接')
-  const settingsOpen = () => clickText('模型设置')
+  const settingsOpen = () => clickText('配置模型')
   const modelTest = async () => {
     await clickText('测试连接')
     await waitFor("document.querySelector('#model-feedback')?.textContent.includes('连接成功')", 'connection test')
@@ -344,7 +339,10 @@ try {
   assert.equal(ordinaryRun.reported.finishReason, 'stop')
   assert.ok(Number.isInteger(ordinaryRun.reported.durationMs))
   assert.deepEqual(resultState(ordinaryRun), resultState(previous))
-  assert.deepEqual(JSON.parse(lastModel(primary).body), { model: 'example-model', messages: directPreview, stream: false })
+  // 测试全部用例会按顺序调用模型；这里核对第一个用例（页面焦点）的请求。
+  const firstCaseCall = primary.records.find(row => row.method === 'POST' && row.body &&
+    JSON.stringify(JSON.parse(row.body).messages) === JSON.stringify(directPreview))
+  assert.deepEqual(JSON.parse(firstCaseCall.body), { model: 'example-model', messages: directPreview, stream: false })
   assert.deepEqual(ordinaryRun.messages, directPreview)
 
   await settingsOpen()
@@ -355,8 +353,10 @@ try {
   await status('通过')
   assert.notEqual(await runId(), ordinaryRun.runId)
   assert.deepEqual(resultState(await persisted()), resultState(previous))
-  assert.deepEqual(JSON.parse(lastModel(primary).body), { model: 'example-model', messages: directPreview, stream: true })
-  console.log('PASS real browser, Java and SQLite grade matching JSON, SSE, file and paste byte-for-byte')
+  const streamCaseCall = primary.records.find(row => row.method === 'POST' && row.body &&
+    JSON.parse(row.body).stream === true && JSON.stringify(JSON.parse(row.body).messages) === JSON.stringify(directPreview))
+  assert.deepEqual(JSON.parse(streamCaseCall.body), { model: 'example-model', messages: directPreview, stream: true })
+  console.log('PASS real browser, Java and SQLite grade matching JSON, SSE and terminal output byte-for-byte')
 
   async function failResult({ data }) {
     const { method, params } = JSON.parse(data)
@@ -367,10 +367,15 @@ try {
   }
   socket.addEventListener('message', failResult)
   await send('Fetch.enable', { patterns: [{ urlPattern: origin + '/api/runs/*/result' }] })
+  const postsBeforeSaveFailure = primary.records.filter(row => row.method === 'POST').length
   try {
     await startDirect()
     await status('结果待保存')
     assert.equal((await persisted()).status, 'PENDING')
+    await waitBatchEnded()
+    // 第一个用例保存失败后批次停止：第二个用例不再调用模型，并标为已跳过。
+    assert.equal(primary.records.filter(row => row.method === 'POST').length, postsBeforeSaveFailure + 1)
+    assert.match(await page("document.querySelector('.batch').textContent"), /已跳过/)
   } finally {
     socket.removeEventListener('message', failResult)
     await send('Fetch.disable')
@@ -383,10 +388,15 @@ try {
 
   primary.behavior('stall')
   const beforeCancel = primary.disconnected()
+  const postsBeforeStop = primary.records.filter(row => row.method === 'POST').length
   await startDirect()
   await waitFor("document.querySelector('#direct-text')?.textContent.includes('cases')", 'visible streamed fragment')
   await clickText('停止请求')
   await status('已取消')
+  await waitBatchEnded()
+  // 用户停止后，当前用例取消，后续用例不调用模型。
+  assert.equal(primary.records.filter(row => row.method === 'POST').length, postsBeforeStop + 1)
+  assert.match(await page("document.querySelector('.batch').textContent"), /已跳过/)
   assert.equal((await persisted()).verdict, null)
   assert.equal((await persisted()).rawOutput, null)
   assert.equal(await page("document.querySelector('#direct-text').textContent"), raw)
@@ -399,7 +409,7 @@ try {
   assert.deepEqual([failed.failureCode, failed.rawOutput, failed.verdict, failed.checks], ['TRUNCATED', null, null, null])
   await clickText('转手动运行')
   assert.equal(await page("document.querySelector('#prompt').value"), 'M2 中文 {{requirement}}')
-  await clickText('新建运行')
+  await clickText('新建全部运行')
   await status('等待导入')
   assert.equal((await persisted()).mode, 'D0')
   assert.equal(JSON.parse(await page("document.querySelector('#frozen-request').textContent")).model, 'YOUR_MODEL')
@@ -416,9 +426,11 @@ try {
     const beforePosts = primary.records.filter(row => row.method === 'POST').length
     await startDirect()
     await status('执行失败')
+    await waitBatchEnded()
     assert.match(await page("document.querySelector('[role=alert]').textContent"), new RegExp(message))
     assert.equal((await persisted()).verdict, null)
-    assert.equal(primary.records.filter(row => row.method === 'POST').length, beforePosts + (behavior === 'preflight' ? 0 : 1))
+    // 002 已发布版本有两个用例，每个用例各调用一次模型；预检失败不发送请求。
+    assert.equal(primary.records.filter(row => row.method === 'POST').length, beforePosts + (behavior === 'preflight' ? 0 : 2))
   }
   assert.equal(other.records.length, 0)
   assert.ok(primary.records.some(row => row.method === 'OPTIONS'
@@ -570,7 +582,7 @@ try {
   await clickText('手动运行')
   const sharedDraft = '两个用例共用 {{requirement}}'
   await change('#prompt', sharedDraft)
-  await clickText('创建运行')
+  await clickText('创建全部运行')
   await waitFor("document.querySelector('#run-id')?.textContent.includes('v2 · case-1')", 'case 1 frozen')
   const case1Run = await page("new URL(location.href).searchParams.get('run')")
   await clickText('用例 2')
@@ -583,19 +595,64 @@ try {
   assert.match(await page("document.querySelector('#run-heading').textContent"), /case-1/)
   assert.equal((await (await fetch(`${origin}/api/runs/${case1Run}`)).json()).caseId, 'case-1')
 
-  await clickText('新建运行')
-  await waitFor("document.querySelector('#run-id')?.textContent.includes('v2 · case-2')", 'case 2 frozen')
-  await paste(fixtures[0].rawOutput)
-  await confirmGrade('答案错误')
-  await clickText('新建运行')
-  await waitFor("document.querySelector('#raw') !== null", 'new case 2 run')
+  // 再次测试：一次为两个用例各建立运行，焦点回到第一个用例。
+  await clickText('新建全部运行')
+  await waitFor("document.querySelector('#run-id')?.textContent.includes('v2 · case-1') && document.querySelector('#grade')", 'two case runs frozen')
   const case2Fixtures = JSON.parse(await readFile(join(root, 'content/problems/002/v2/fixtures/case-2.json'), 'utf8'))
-  await paste(case2Fixtures[0].rawOutput)
+  const batchRunIds = await paste([fixtures[0].rawOutput, case2Fixtures[0].rawOutput])
+  assert.equal(batchRunIds.length, 2)
   await confirmGrade('通过')
+  const [graded1, graded2] = await Promise.all(batchRunIds.map(id => fetch(`${origin}/api/runs/${id}`).then(response => response.json())))
+  assert.equal(graded1.caseId, 'case-1')
+  assert.equal(graded1.verdict, 'PASSED')
+  assert.equal(graded2.caseId, 'case-2')
+  assert.equal(graded2.verdict, 'PASSED')
+  // 批次中的另一个用例可以从结果区切换查看，焦点随之变化。
+  await page("[...document.querySelectorAll('.batch button')].find(button => button.textContent.includes('case-2')).click()")
+  await waitFor("document.querySelector('#run-heading')?.textContent.includes('case-2')", 'case 2 focused')
+  assert.equal(await page("document.querySelector('#run-id').textContent.includes('v2 · case-2')"), true)
   await send('Page.reload')
   await waitFor("document.querySelector('.case-text')?.textContent.includes('3 至 8')", 'restored run selects case 2')
   assert.match(await page("document.querySelector('#run-heading').textContent"), /case-2/)
+  assert.equal(await page("document.querySelectorAll('.batch .case').length"), 2)
   console.log('PASS two cases share a draft, freeze separately, and are graded against their own boundaries')
+
+  // 手动批次中一个用例提交失败：其余用例照常保存；失败用例保留正文，可以再次提交。
+  await clickText('新建全部运行')
+  await waitFor("document.querySelector('#grade') !== null", 'batch for partial failure')
+  const partialIds = await paste([fixtures[0].rawOutput, case2Fixtures[0].rawOutput])
+  assert.equal(partialIds.length, 2)
+  const failingId = partialIds[1]
+  async function failOneResult({ data }) {
+    const { method, params } = JSON.parse(data)
+    if (method !== 'Fetch.requestPaused') return
+    if (!params.request.url.includes(failingId)) {
+      await send('Fetch.continueRequest', { requestId: params.requestId })
+      return
+    }
+    await send('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 503,
+      responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+      body: Buffer.from('{"code":"TEMPORARILY_UNAVAILABLE"}').toString('base64') })
+  }
+  socket.addEventListener('message', failOneResult)
+  await send('Fetch.enable', { patterns: [{ urlPattern: origin + '/api/runs/*/result' }] })
+  try {
+    await page("document.querySelector('#grade').click()")
+    await waitFor("document.querySelector('[role=alert]') && document.querySelector('#grade')?.disabled === false", 'first case graded, second still pending')
+    assert.deepEqual((await copyRequests()).map(({ runId }) => runId), [failingId])
+    const retained = JSON.parse(await page(`document.querySelector(${JSON.stringify(allOutputs)}).value`))
+    assert.equal(retained.find(({ runId }) => runId === failingId)?.rawOutput, case2Fixtures[0].rawOutput)
+    assert.equal(await page("document.querySelector('#grade').disabled"), false)
+    assert.equal((await (await fetch(`${origin}/api/runs/${partialIds[0]}`)).json()).verdict, 'PASSED')
+    assert.equal((await (await fetch(`${origin}/api/runs/${failingId}`)).json()).status, 'PENDING')
+  } finally {
+    socket.removeEventListener('message', failOneResult)
+    await send('Fetch.disable')
+  }
+  await page("document.querySelector('#grade').click()")
+  await waitFor("document.querySelector('#grade') === null", 'failed case submitted on retry')
+  assert.equal((await (await fetch(`${origin}/api/runs/${failingId}`)).json()).verdict, 'PASSED')
+  console.log('PASS manual batch keeps saved cases when one submission fails and retries only the pending case')
 
   if (previousRun) {
     await send('Page.navigate', { url: `${origin}/?problem=001&run=${previousRun.run.runId}` })
@@ -617,7 +674,7 @@ try {
   const fixed = 'http://127.0.0.1:' + fixedPort
   startPreview(fixedPort, policy.replace(/connect-src[^;]+/, `connect-src 'self' ${primary.origin}`))
   await until(async () => (await fetch(fixed)).ok, 'fixed CSP preview')
-  await send('Page.navigate', { url: fixed + '/?locale=en' })
+  await send('Page.navigate', { url: fixed + '/?locale=en&problem=001' })
   await waitFor("document.documentElement.lang === 'en' && [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Manual run')", 'English controls')
   await checkHttpsMatching(false, fixed)
   const allowedBefore = primary.records.filter(row => row.url === '/probe').length
@@ -625,7 +682,7 @@ try {
   assert.equal(primary.records.filter(row => row.url === '/probe').length, allowedBefore + 1)
   await page(`fetch(${JSON.stringify(other.origin + '/probe')}).catch(() => false)`)
   assert.equal(other.records.some(row => row.url === '/probe'), false)
-  await clickText('Model settings')
+  await clickText('Configure model')
   assert.equal(await page("document.querySelector('#connection-title').textContent"), 'Model connection')
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
   assert.equal(await page("document.documentElement.scrollWidth === window.innerWidth"), true)
@@ -641,6 +698,9 @@ try {
   await until(() => embedFailures.some(({ details }) =>
     details.contentSecurityPolicyIssueDetails?.violatedDirective === 'frame-ancestors'), 'frame-ancestors blocks embedding')
   console.log('PASS candidate vs fixed CSP in Chrome, simulated HTTPS matching, resource restrictions and iframe denial')
+
+  assert.match(missingOutputAlert ?? '', /缺少 1 个用例的输出/, 'missing case output is reported')
+  console.log('PASS incomplete output shows the missing case error')
 
 } catch (error) {
   for (const { command, log } of children) console.error(command, log.slice(-2200))

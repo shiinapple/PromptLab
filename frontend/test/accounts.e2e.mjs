@@ -1,3 +1,4 @@
+import { allOutputs, copyManualRequests, manualOutputs } from './manual-e2e.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -256,14 +257,12 @@ async function verifyAccounts({ openContext, signIn, app }) {
   assert.match(await bob.page("document.querySelector('#history-heading').closest('section').textContent"), /暂无运行记录/)
 
   // Alice 创建一次 D0 运行并归档；Bob 的归档列表保持为空。
-  await alice.clickText('创建运行')
+  await alice.clickText('创建全部运行')
   await until(() => alice.page("document.querySelector('#run-status')?.textContent.trim() === '等待导入'"), 'alice pending run', 60)
     .catch(async err => { throw new Error(`${err.message}; status=${await alice.page("document.querySelector('#run-status')?.textContent")}; alert=${await alice.page("document.querySelector('[role=alert]')?.textContent")}; run=${await alice.page("new URL(location.href).search")}`) })
   // 只有已判题（COMPLETED）的运行可以归档，所以先提交一份结果。
-  await alice.waitFor("document.querySelector('#raw') !== null", 'manual response input')
-  await alice.change('#raw', 'not json at all')
-  await alice.waitFor("document.querySelector('#confirm') !== null", 'confirm control')
-  await alice.page("document.querySelector('#confirm').click()")
+  const requests = await copyManualRequests(alice)
+  await alice.change(allOutputs, manualOutputs(requests, () => 'not json at all'))
   await alice.waitFor("document.querySelector('#grade')?.disabled === false", 'grade enabled')
   await alice.page("document.querySelector('#grade').click()")
   await alice.waitFor("document.querySelector('#grade') === null", 'run graded')

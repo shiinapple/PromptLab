@@ -55,6 +55,6 @@ const hints = computed(() => (failed.value && !props.busy && props.run.status !=
 </template>
 
 <style scoped>
-.hints { margin: 0 0 var(--space-3); padding-left: var(--space-5); font-size: var(--font-size-message); color: var(--color-muted-ink); }
-.hints li { margin-bottom: var(--space-1); }
+.hints { margin: 0 0 12px; padding-left: 20px; font-size: 12px; color: var(--muted); }
+.hints li { margin-bottom: 4px; }
 </style>

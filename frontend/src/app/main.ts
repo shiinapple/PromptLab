@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import '../styles/tokens.css'
+import '../styles/demo.css'
 import App from './App.vue'
 import { i18n, initLocale } from '../i18n/locale'
 

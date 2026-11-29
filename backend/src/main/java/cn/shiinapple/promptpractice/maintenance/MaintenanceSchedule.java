@@ -27,15 +27,22 @@ class MaintenanceSchedule {
     void maintain() {
         try {
             runs.sweep();
-        } catch (PracticeError error) {
-            if (!"TEMPORARILY_UNAVAILABLE".equals(error.getMessage())) throw error;
-            LOG.warn("Run maintenance will retry after SQLite is busy");
+        } catch (RuntimeException error) {
+            if (error instanceof PracticeError && "TEMPORARILY_UNAVAILABLE".equals(error.getMessage())) {
+                LOG.warn("Run maintenance will retry after SQLite is busy");
+                return;
+            }
+            LOG.error("Run maintenance failed, type={}", error.getClass().getSimpleName());
         }
     }
 
     @Scheduled(initialDelayString = "${prompt-practice.maintenance.session-recheck:5s}",
             fixedDelayString = "${prompt-practice.maintenance.session-recheck:5s}")
     void revokeSessions() {
-        sessions.revokeInactive();
+        try {
+            sessions.revokeInactive();
+        } catch (RuntimeException error) {
+            LOG.error("Session recheck failed, type={}", error.getClass().getSimpleName());
+        }
     }
 }

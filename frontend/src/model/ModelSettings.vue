@@ -201,12 +201,12 @@ onBeforeUnmount(() => controller?.abort())
 
 <style scoped>
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.connection { margin-bottom: var(--space-5); }
-.connection-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
+.connection { margin-bottom: 20px; }
+.connection-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .connection-fields input, select {
-  display: block; width: 100%; color: inherit; font: inherit; padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-line); background: var(--color-field); border-radius: var(--radius-control);
+  display: block; width: 100%; color: inherit; font: inherit; padding: 8px 12px;
+  border: 1px solid var(--line); background: var(--panel); border-radius: 6px;
 }
-.connection-actions { justify-content: flex-start; margin-bottom: var(--space-3); }
+.connection-actions { justify-content: flex-start; margin-bottom: 12px; }
 @media (max-width: 40rem) { .connection-fields { grid-template-columns: minmax(0, 1fr); } }
 </style>

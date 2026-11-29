@@ -24,6 +24,23 @@ export function statusTitle(status: Run['status'] | Run['verdict']): string {
   }
 }
 
+/** 题目分类的展示名；未知分类原样显示，便于新增题目时先看到原始值。 */
+export function categoryLabel(value: string): string {
+  switch (value) {
+    case 'roleplay': return t('角色扮演', 'Roleplay')
+    case 'development': return t('开发', 'Development')
+    default: return value
+  }
+}
+
+/** 题目难度的展示名；未知难度原样显示。 */
+export function difficultyLabel(value: string): string {
+  switch (value) {
+    case 'beginner': return t('入门', 'Beginner')
+    default: return value
+  }
+}
+
 /** 通过为 ✓，失败与错误为 ✕，其余不加符号。 */
 export function statusSymbol(verdict: Run['verdict'] | undefined, failed: boolean): string {
   if (verdict === 'PASSED') return '✓'

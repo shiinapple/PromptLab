@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { allOutputs, copyManualRequests, manualOutputs } from './manual-e2e.mjs'
 import { modelMock } from './model-mock.mjs'
 
 const q = JSON.stringify
@@ -21,7 +22,6 @@ async function chooseLocale(browser, locale, { keyboard = false } = {}) {
   await browser.waitFor(`document.documentElement.lang === ${q(locale)} && ${text('h1')} === ${q(
     locale === 'en' ? 'Requirements to Test Cases' : '需求转测试用例',
   )}`, `localized problem (${locale})`)
-  assert.ok(await browser.page(`document.querySelector('nav button[aria-pressed=true]').textContent.includes(${text('h1')})`))
 }
 
 async function key(browser, name, modifiers = 0) {
@@ -98,7 +98,7 @@ async function configure(browser, mock, { keyboard = false, english = false, str
 
 async function startDirect(browser, english, keyboard = false) {
   const before = await browser.page(runId)
-  const label = english ? 'Run and grade' : '运行并判题'
+  const label = english ? 'Test all cases' : '测试全部用例'
   if (keyboard) await activate(browser, button(label))
   else await browser.clickText(label)
   await browser.waitFor(`Boolean(${runId}) && ${runId} !== ${q(before)}`, 'direct run frozen')
@@ -108,24 +108,20 @@ async function startD0(browser, label, keyboard = false) {
   const before = await browser.page(runId)
   if (keyboard) await activate(browser, button(label))
   else await browser.clickText(label)
-  await browser.waitFor(`Boolean(${runId}) && ${runId} !== ${q(before)} && !!document.querySelector('#raw')`, 'new D0 run frozen')
+  await browser.waitFor(`Boolean(${runId}) && ${runId} !== ${q(before)} && !!${node(allOutputs)}`, 'new D0 run frozen')
 }
 
-async function submitD0(browser, raw, { keyboard = false, mobile = false } = {}) {
-  if (keyboard) {
-    await type(browser, '#raw', raw)
-    await activate(browser, node('#confirm'), ' ')
-    await activate(browser, node('#grade'))
-  } else {
-    await browser.page(`(() => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', ${q(raw)});
-      document.querySelector('#raw').dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }));
-    })()`)
-    await browser.page("document.querySelector('#confirm').click()")
-    if (mobile) await inViewport(browser, node('#grade'))
-    await browser.page("document.querySelector('#grade').click()")
-  }
+async function submitD0(browser, raw, { keyboard = false, mobile = false, requests } = {}) {
+  const pending = requests ?? await copyManualRequests(browser, keyboard ? {
+    activate: label => activate(browser, button(label)),
+  } : {})
+  const output = manualOutputs(pending, () => raw)
+  if (keyboard) await type(browser, allOutputs, output)
+  else await browser.change(allOutputs, output)
+  await browser.waitFor("document.querySelector('#grade')?.disabled === false", 'grade all enabled')
+  if (mobile) await inViewport(browser, node('#grade'))
+  if (keyboard) await activate(browser, node('#grade'))
+  else await browser.page("document.querySelector('#grade').click()")
   await browser.waitFor(`${text('#graded-raw')} === ${q(raw.trim())}`, 'graded original response')
 }
 
@@ -160,8 +156,11 @@ async function verifyLocale(browser, mock, origin) {
   }
 
   await browser.clickText('用例 2')
-  await browser.clickText('创建运行')
+  await browser.clickText('创建全部运行')
   await status(browser, '等待导入')
+  // 批次同时为两个用例建立运行，焦点在第一个；切到用例 2 的运行后核对它的用例。
+  await browser.page("[...document.querySelectorAll('.batch button')].find(button => button.textContent.includes('case-2')).click()")
+  await browser.waitFor(`${text('#run-heading')}.includes('case-2')`, 'case 2 run focused')
   const frozenId = await browser.page(runId)
   const frozen = await browser.page(text('#frozen-request'))
   const record = await browser.page(`fetch('/api/runs/' + ${runId}).then(r => r.json())`)
@@ -208,7 +207,7 @@ async function verifyLocale(browser, mock, origin) {
   const beforeReload = browser.requests.length
   await browser.page("localStorage.setItem('promptlab.locale', 'zh-CN')")
   await browser.cdp('Page.reload')
-  await browser.waitFor("document.documentElement.lang === 'en' && document.querySelector('nav button[aria-pressed=true]')?.textContent.includes('Requirements to Test Cases')", 'server locale wins after reload')
+  await browser.waitFor("document.documentElement.lang === 'en' && document.querySelector('h1')?.textContent.includes('Requirements to Test Cases')", 'server locale wins after reload')
   assert.ok(requests(browser, beforeReload, (url, method) => url.pathname === '/api/settings' && method === 'GET').length > 0)
   const afterReload = await browser.page(value('#prompt'))
   await browser.page(`(() => {
@@ -227,22 +226,17 @@ async function verifyLocale(browser, mock, origin) {
   await chooseLocale(browser, 'zh-CN')
 }
 
-async function verifyGuide(browser, mock, raw, origin) {
+async function verifyGuide(browser, mock, raw) {
   assert.equal(await browser.page(text('.guide h2')), '开始练习')
   assert.equal(await browser.page(`!!${button('配置模型直连')}`), true)
   await browser.clickText('使用手动运行')
-  await startD0(browser, '新建运行')
+  await startD0(browser, '新建全部运行')
   await status(browser, '等待导入')
-  await browser.cdp('Page.bringToFront')
-  await browser.browserCdp('Browser.grantPermissions', { origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] })
   const frozen = JSON.parse(await browser.page(text('#frozen-request')))
-  await activate(browser, button('复制请求'))
-  await browser.waitFor("[...document.querySelectorAll('[role=status]')].some(el => el.textContent.trim() === '请求已复制。')", 'D0 exported request')
-    .catch(async error => {
-      throw new Error(`${error.message}; focused=${await browser.page('document.hasFocus()')}; alert=${await browser.page(text('[role=alert]'))}; status=${await browser.page(text('[role=status]'))}`)
-    })
-  assert.deepEqual(JSON.parse(await browser.page('navigator.clipboard.readText()')), frozen)
-  await submitD0(browser, raw)
+  const frozenRun = await browser.page(runId)
+  const requests = await copyManualRequests(browser, { activate: label => activate(browser, button(label)) })
+  assert.deepEqual(requests.find(request => request.runId === frozenRun).request, frozen)
+  await submitD0(browser, raw, { requests })
   await status(browser, '通过')
 
   await browser.clickText('查看引导')
@@ -262,17 +256,19 @@ async function verifyGuide(browser, mock, raw, origin) {
     await browser.clickText('浏览器直连')
     await startDirect(browser, false)
     await status(browser, '执行失败')
+    // 测试全部用例会处理两个用例，每个用例各调用一次；预检失败不发送 POST。
+    await browser.waitFor("[...document.querySelectorAll('[role=status]')].some(el => el.textContent.includes('测试结束'))", 'batch finished')
     assert.match(await browser.page(text('[role=alert]')), new RegExp(explanation))
     assert.ok(await browser.page(text('.hints')))
     const records = mock.records.slice(before)
     assert.ok(records.some(row => row.method === 'OPTIONS'))
-    assert.equal(records.filter(row => row.method === 'POST').length, behavior === 401 ? 1 : 0)
+    assert.equal(records.filter(row => row.method === 'POST').length, behavior === 401 ? 2 : 0)
     const failed = await browser.page(runId)
     await browser.clickText('转手动运行')
     assert.equal(await browser.page(value('#prompt')), draft)
-    await startD0(browser, '新建运行')
+    await startD0(browser, '新建全部运行')
     await status(browser, '等待导入')
-    assert.ok(await browser.page("document.querySelector('#raw') !== null"))
+    assert.ok(await browser.page(`!!${node(allOutputs)}`))
     assert.notEqual(await browser.page(runId), failed)
   }
 }
@@ -291,10 +287,13 @@ async function verifyResponsive(browser, app) {
     await browser.go(app)
     await browser.waitFor("document.querySelector('#prompt') && document.querySelector('#history-heading')", 'workspace and history loaded')
     await browser.clickText('查看引导')
+    // 练习记录位于左侧标签中，默认隐藏；先切换到该标签再检查它的布局。
+    await browser.clickText('练习记录')
     for (const part of ['nav', '.guide', '#history-heading']) {
       assert.ok(await browser.page(`${node(part)}?.getClientRects().length > 0`), part)
       await noOverflow(browser, `${width}px ${part}`)
     }
+    await browser.clickText('题目描述')
     const toggle = node('[aria-controls=problem-body]')
     const mobile = width === 375
     await disclosure(browser, !mobile)
@@ -310,12 +309,13 @@ async function verifyResponsive(browser, app) {
     }
     await browser.clickText(mobile ? 'Close guide' : '关闭引导')
     await browser.clickText(mobile ? 'Manual run' : '手动运行')
-    const create = button(mobile ? 'Create run' : '创建运行')
+    const create = button(mobile ? 'Create runs for all cases' : '创建全部运行')
     await inViewport(browser, create)
     await browser.page(`${create}.click()`)
     await status(browser, mobile ? 'Awaiting import' : '等待导入')
     await noOverflow(browser, `${width}px D0 panel`)
-    for (const target of [button(mobile ? 'Copy request' : '复制请求'), button(mobile ? 'Download request' : '下载请求'), node('#response-file')]) {
+    for (const target of [button(mobile ? 'Copy command' : '复制命令'),
+      button(mobile ? 'Set API key' : '设置 API Key'), node(allOutputs)]) {
       await inViewport(browser, target)
     }
     await submitD0(browser, JSON.stringify({ cases: [], long: 'x'.repeat(4096) }), { mobile })
@@ -338,14 +338,14 @@ async function focusVisible(browser, target) {
   })()`), true, `visible keyboard focus: ${target}`)
 }
 
-async function accessibleControls(browser, ids) {
+async function accessibleControls(browser, selectors) {
   const { nodes } = await browser.cdp('Accessibility.getFullAXTree')
-  for (const id of ids) {
+  for (const selector of selectors) {
     const { nodeId } = await browser.cdp('DOM.getDocument').then(({ root }) =>
-      browser.cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#' + id }))
-    assert.notEqual(nodeId, 0, id)
+      browser.cdp('DOM.querySelector', { nodeId: root.nodeId, selector }))
+    assert.notEqual(nodeId, 0, selector)
     const { node: { backendNodeId } } = await browser.cdp('DOM.describeNode', { nodeId })
-    assert.ok(nodes.some(ax => ax.backendDOMNodeId === backendNodeId && !ax.ignored && ax.name?.value), id)
+    assert.ok(nodes.some(ax => ax.backendDOMNodeId === backendNodeId && !ax.ignored && ax.name?.value), selector)
   }
 }
 
@@ -355,10 +355,11 @@ async function labels(browser, fields) {
   }
 }
 
-async function verifyKeyboard(browser, mock, raw, origin) {
+async function verifyKeyboard(browser, mock, raw) {
   await browser.cdp('Page.bringToFront')
   await viewport(browser, 1280, 800)
-  await activate(browser, button('002 · 需求转测试用例'))
+  await activate(browser, button('题库'))
+  await activate(browser, button('需求转测试用例'))
   await browser.waitFor(`${text('h1')} === '需求转测试用例'`, 'selected problem by keyboard')
   await chooseLocale(browser, 'en', { keyboard: true })
   const addition = '\nUse JSON only.  '
@@ -368,15 +369,15 @@ async function verifyKeyboard(browser, mock, raw, origin) {
   const draft = await browser.page(value('#prompt'))
   assert.ok(draft.includes(addition))
   await activate(browser, button('Manual run'), ' ')
-  await startD0(browser, 'Create run', true)
+  await startD0(browser, 'Create runs for all cases', true)
   await status(browser, 'Awaiting import')
-  await labels(browser, ['prompt', 'raw', 'confirm', 'response-file'])
-  await accessibleControls(browser, ['prompt', 'raw', 'confirm', 'response-file', 'grade'])
-  await browser.browserCdp('Browser.grantPermissions', { origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] })
-  await activate(browser, button('Copy request'))
-  await browser.waitFor("[...document.querySelectorAll('[role=status]')].some(el => el.textContent.trim() === 'Request copied.')", 'keyboard copied D0 request')
-  assert.deepEqual(JSON.parse(await browser.page('navigator.clipboard.readText()')), JSON.parse(await browser.page(text('#frozen-request'))))
-  await submitD0(browser, raw, { keyboard: true })
+  const focusedRun = await browser.page(runId)
+  await labels(browser, ['prompt'])
+  assert.equal(await browser.page(`${node(allOutputs)}?.getAttribute('aria-label')`), 'All outputs')
+  await accessibleControls(browser, ['#prompt', allOutputs, '#grade'])
+  const requests = await copyManualRequests(browser, { activate: label => activate(browser, button(label)) })
+  assert.deepEqual(requests.find(request => request.runId === focusedRun).request, JSON.parse(await browser.page(text('#frozen-request'))))
+  await submitD0(browser, raw, { keyboard: true, requests })
   await status(browser, 'Passed')
 
   mock.behavior('normal')
@@ -405,7 +406,7 @@ async function verifyKeyboard(browser, mock, raw, origin) {
   await status(browser, 'Request failed')
   await activate(browser, button('Switch to manual run'))
   assert.equal(await browser.page(value('#prompt')), draft)
-  await startD0(browser, 'New run', true)
+  await startD0(browser, 'New runs for all cases', true)
   await status(browser, 'Awaiting import')
   await submitD0(browser, raw, { keyboard: true })
   await status(browser, 'Passed')
@@ -433,7 +434,7 @@ async function verifyCombined(browser, mock) {
 
   await activate(browser, node('#settings-toggle'))
   await labels(browser, ['model-name', 'model-base', 'model-id', 'model-key', 'remember-key', 'model-stream'])
-  await accessibleControls(browser, ['model-name', 'model-base', 'model-id', 'model-key', 'remember-key', 'model-stream'])
+  await accessibleControls(browser, ['#model-name', '#model-base', '#model-id', '#model-key', '#remember-key', '#model-stream'])
   assert.equal(await browser.page(`${node('#settings-toggle')}.getAttribute('aria-expanded')`), 'true')
   // Settings is inline. Tabbing through it must reach the workspace.
   assert.equal(await browser.page(`${node('#settings-toggle')}.getAttribute('aria-controls')`), 'model-settings')
@@ -502,11 +503,11 @@ async function verifyCopy(browser, mock, raw) {
     await browser.clickText(english ? 'List models' : '获取模型列表')
     await browser.waitFor("document.querySelector('#available-models')?.options.length > 1", 'available models populated')
     await labels(browser, ['available-models'])
-    await accessibleControls(browser, ['available-models', 'settings-toggle'])
+    await accessibleControls(browser, ['#available-models', '#settings-toggle'])
     await checkCopy(browser, english, `${locale} model settings`)
     await browser.clickText(english ? 'Back to practice' : '返回练习')
     await browser.clickText(english ? 'Manual run' : '手动运行')
-    await startD0(browser, english ? 'New run' : '新建运行')
+    await startD0(browser, english ? 'New runs for all cases' : '新建全部运行')
     await status(browser, english ? 'Awaiting import' : '等待导入')
     await checkCopy(browser, english, `${locale} D0`)
     await submitD0(browser, raw)
@@ -536,14 +537,14 @@ export async function verifyM5({ openContext, signIn, accounts, origin, app, roo
     await signIn(alice, accounts.alice)
     await verifyLocale(alice, mock, origin)
     console.log('PASS M5 A1 language switching, frozen run, unsaved draft and real settings API')
-    await verifyGuide(alice, mock, case2, origin)
+    await verifyGuide(alice, mock, case1)
     console.log('PASS M5 A2 zero-config D0, preflight and HTTP 401 fallback, guide persistence')
     await verifyResponsive(alice, app)
     console.log('PASS M5 A3 375×812 and 1280×800 layouts, long JSON and reachable D0 controls')
     const bob = await openContext()
-    await bob.go(origin)
+    await bob.go(origin + '/?problem=002')
     await signIn(bob, accounts.bob)
-    await verifyKeyboard(bob, mock, case1, origin)
+    await verifyKeyboard(bob, mock, case1)
     console.log('PASS M5 A4 keyboard D0, ordinary/SSE direct, stop, fallback and settings focus')
     await verifyCombined(bob, mock)
     console.log('PASS M5 A5 narrow keyboard flow, draft, live regions, focus and tab traversal')

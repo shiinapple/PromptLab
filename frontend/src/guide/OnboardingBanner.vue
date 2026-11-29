@@ -28,8 +28,8 @@ defineEmits<{ configure: []; useManual: []; close: [] }>()
 </template>
 
 <style scoped>
-.guide { margin-bottom: var(--space-4); }
-.paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.guide { margin-bottom: 16px; }
+.paths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .paths h3 { margin-top: 0; }
 @media (max-width: 48rem) { .paths { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -8,8 +8,10 @@ import { previewError } from './labels'
 import { useFeedback, type FeedbackMessage } from './useFeedback'
 import { useDirectRun } from './useDirectRun'
 import { useManualRun } from './useManualRun'
+import { parseOutputs, runCommand } from './manualCommand'
+import { summarize, type Batch, type BatchItem } from './batch'
 import { useConnection } from '../model/useConnection'
-import { validModel } from '../model/connection'
+import { validModel, type ConnectionProfile } from '../model/connection'
 import { getLocale, setLocale, t, urlPinsLocale, type Locale } from '../i18n/locale'
 
 /** 草稿在服务端的冲突信息：保留本地文本，等待用户选择采用哪一方。 */
@@ -20,6 +22,8 @@ export function usePractice() {
   const model = useConnection()
   const feedback = useFeedback()
   const problems = ref<ProblemSummary[]>([])
+  // 'list' 为题库首页，'problem' 为做题页；由 URL 中的 problem / run 参数决定初始视图。
+  const view = ref<'list' | 'problem'>('list')
   const problem = ref<Problem>()
   const runGrading = ref<Grading>()
   // local-practice 模式的草稿只保存在内存中；账号模式使用服务端草稿。
@@ -31,9 +35,12 @@ export function usePractice() {
   const mode = ref<RunMode>(model.ready() ? 'DIRECT' : 'D0')
   const snapshotDraft = ref<string>()
   const direct = useDirectRun(run, feedback.errorText, model.store, model.transport)
-  const manual = useManualRun(run, feedback, model.guardKey)
+  const manual = useManualRun(feedback, model.guardKey)
   // 同一份意图重试时复用幂等键，避免网络抖动创建出两条运行。
   let retry: { body: string; key: string } | undefined
+  // 「测试全部用例」的批次（D21）：每个用例一条运行，批次只在前端聚合。
+  const batch = ref<Batch>()
+  let stopRequested = false
 
   // 账号模式状态
   const accountMode = ref(false)
@@ -89,6 +96,31 @@ export function usePractice() {
     prompt.value = text
     saved.set(key, text)
     return { caseId: draft?.caseId ?? caseId }
+  }
+
+  /**
+   * 手动批次的恢复：刷新后按 URL 中的 batch 参数重新读取同一批次的全部运行，保证仍可一次提交；
+   * 没有批次记录的待判题运行（如从历史打开）只作为单个用例的批次。
+   */
+  async function restoreBatch(focus: Run) {
+    const ids = (new URL(location.href).searchParams.get('batch') ?? '').split(',').filter(Boolean)
+    const members = ids.includes(focus.runId)
+      ? await Promise.all(ids.map(id => (id === focus.runId ? Promise.resolve(focus) : readRun(id).catch(() => undefined))))
+      : []
+    const sameBatch = members.filter((entry): entry is Run => !!entry && entry.problemId === focus.problemId && entry.version === focus.version)
+    if (sameBatch.length > 1) {
+      batch.value = {
+        problemId: focus.problemId, version: focus.version, mode: 'D0',
+        items: sameBatch.map((entry): BatchItem => ({ caseId: entry.caseId, runId: entry.runId, run: entry, state: entry.status === 'PENDING' ? 'running' : 'done' })),
+      }
+      manual.reset()
+    } else if (focus.mode === 'D0' && focus.status === 'PENDING') {
+      batch.value = {
+        problemId: focus.problemId, version: focus.version, mode: 'D0',
+        items: [{ caseId: focus.caseId, runId: focus.runId, run: focus, state: 'running' }],
+      }
+      manual.reset()
+    }
   }
 
   async function displayProblem(data: Problem, caseId = data.cases[0]?.caseId) {
@@ -214,14 +246,19 @@ export function usePractice() {
       const runId = url.searchParams.get('run')
       const [list, restored] = await Promise.all([readProblems(getLocale()), runId ? readRun(runId) : undefined])
       problems.value = list.items
-      const id = restored?.problemId ?? url.searchParams.get('problem') ?? problems.value[0]?.problemId
-      if (!id) throw new Error(t('没有可用题目。', 'No problems available.'))
+      const id = restored?.problemId ?? url.searchParams.get('problem')
+      if (!id) {
+        view.value = 'list'
+        return
+      }
       const data = await readProblem(id, getLocale(), restored?.version)
+      view.value = 'problem'
       await displayProblem(data, restored?.caseId)
       if (restored) {
         run.value = restored
         runGrading.value = data.cases.find(item => item.caseId === restored.caseId)?.grading
         mode.value = restored.mode
+        await restoreBatch(restored)
       }
     } catch (err) {
       if (!authRequired.value) feedback.errorText.value = () => errorMessage(err)
@@ -239,9 +276,11 @@ export function usePractice() {
       const restored = await readRun(runId)
       const data = await readProblem(restored.problemId, getLocale(), restored.version)
       await displayProblem(data, restored.caseId)
+      view.value = 'problem'
       run.value = restored
       runGrading.value = data.cases.find(item => item.caseId === restored.caseId)?.grading
       mode.value = restored.mode
+      await restoreBatch(restored)
       const url = new URL(location.href)
       url.searchParams.set('run', restored.runId)
       url.searchParams.set('problem', restored.problemId)
@@ -253,21 +292,43 @@ export function usePractice() {
     }
   }
 
+  function setProblemUrl(id: string) {
+    const url = new URL(location.href)
+    url.searchParams.set('problem', id)
+    url.searchParams.delete('run')
+    history.replaceState(null, '', url)
+  }
+
   async function selectProblem(id: string) {
-    if (loading.value || (id === problem.value?.problemId && !historical.value)) return
+    if (loading.value) return
+    if (id === problem.value?.problemId && !historical.value) {
+      view.value = 'problem'
+      setProblemUrl(id)
+      return
+    }
     loading.value = true
     feedback.clear()
     try {
       await displayProblem(await readProblem(id, getLocale()))
-      const url = new URL(location.href)
-      url.searchParams.set('problem', id)
-      url.searchParams.delete('run')
-      history.replaceState(null, '', url)
+      view.value = 'problem'
+      setProblemUrl(id)
     } catch (err) {
       feedback.errorText.value = () => errorMessage(err)
     } finally {
       loading.value = false
     }
+  }
+
+  /** 返回题库首页；草稿已在服务端或内存中保存，不影响题目内容。 */
+  function showList() {
+    if (loading.value) return
+    feedback.clear()
+    view.value = 'list'
+    const url = new URL(location.href)
+    url.searchParams.delete('problem')
+    url.searchParams.delete('run')
+    url.searchParams.delete('batch')
+    history.replaceState(null, '', url)
   }
 
   function selectCase(id: string) {
@@ -285,7 +346,6 @@ export function usePractice() {
     run.value = frozen
     runGrading.value = selected.cases.find(item => item.caseId === frozen.caseId)?.grading
     snapshotDraft.value = text
-    manual.reset()
     direct.reset()
     const url = new URL(location.href)
     if (problem.value?.problemId === frozen.problemId) {
@@ -297,23 +357,183 @@ export function usePractice() {
     return frozen
   }
 
+  /** 测试全部公开用例（D21）：每个用例各冻结一条运行，全部处理完才给出汇总。 */
   async function freeze() {
     if (loading.value || historical.value || !problem.value || !publicCase.value || !preview.value.messages || feedback.busy.value) return
     // await 之后页面状态可能已经变了，先把本次要用的值固定下来。
     const selected = problem.value
-    const caseId = publicCase.value.caseId
     const text = prompt.value
     const selectedMode = mode.value
     const profile = model.connection.value
     if (selectedMode === 'DIRECT' && (!profile || !validModel(profile.model) || settingsOpen.value)) return
-    await feedback.action(async () => {
-      const frozen = await freezeRun(selected, caseId, text, selectedMode)
-      if (selectedMode === 'DIRECT' && profile && frozen.status === 'PENDING') {
-        await direct.start(frozen, profile)
-      } else if (selectedMode === 'D0') {
-        feedback.noticeText.value = () => t('运行已建立，可以复制或下载请求。', 'Run created. Copy or download the request.')
+    // 每个用例的变量都要能组装，否则整批不运行，避免只跑一部分。
+    const slotName = editableSlot(selected).name
+    for (const item of selected.cases) {
+      try {
+        assembleMessages(selected, { [slotName]: text }, item.variables)
+      } catch (err) {
+        feedback.errorText.value = () => previewError((err as Error).message, editableSlot(selected).requiredVariables)
+        return
       }
+    }
+    await feedback.action(async () => {
+      stopRequested = false
+      batch.value = {
+        problemId: selected.problemId, version: selected.version, mode: selectedMode,
+        items: selected.cases.map(item => ({ caseId: item.caseId, state: 'waiting' })),
+      }
+      manual.reset()
+      if (selectedMode === 'DIRECT' && profile) {
+        await runDirectBatch(selected, text, profile)
+      } else {
+        await createManualBatch(selected, text)
+      }
+      focusFirst()
     })
+  }
+
+  /** 批次结束后把焦点放回第一个用例，与题目用例顺序一致。 */
+  function focusFirst() {
+    const first = batch.value?.items.find(item => item.run)
+    if (first) focusCase(first.caseId)
+  }
+
+  /** 直连：按题目顺序逐个调用。失败的用例记录原因后继续；用户停止或保存失败才中断。 */
+  async function runDirectBatch(selected: Problem, text: string, profile: ConnectionProfile) {
+    const items = batch.value!.items
+    for (const [index, item] of items.entries()) {
+      if (stopRequested) {
+        skipFrom(items, index)
+        break
+      }
+      item.state = 'running'
+      const frozen = await freezeRun(selected, item.caseId, text, 'DIRECT')
+      item.runId = frozen.runId
+      if (frozen.status === 'PENDING') await direct.start(frozen, profile)
+      item.run = run.value
+      if (direct.pending.value) {
+        item.state = 'unsaved'
+        skipFrom(items, index + 1)
+        break
+      }
+      item.state = 'done'
+    }
+    const summary = summarize(batch.value!)
+    feedback.noticeText.value = () => t(
+      `测试结束：${summary.total} 个用例，通过 ${summary.passed}，未通过 ${summary.failed}，未完成 ${summary.open}。`,
+      `Finished: ${summary.total} cases, ${summary.passed} passed, ${summary.failed} failed, ${summary.open} unfinished.`,
+    )
+  }
+
+  /** 手动：一次为全部用例建立运行，正文由用户逐个用例粘贴，再一次提交。 */
+  async function createManualBatch(selected: Problem, text: string) {
+    const items = batch.value!.items
+    for (const item of items) {
+      item.state = 'running'
+      const frozen = await freezeRun(selected, item.caseId, text, 'D0')
+      item.runId = frozen.runId
+      item.run = frozen
+    }
+    manual.reset()
+    setBatchUrl(items.map(item => item.runId!))
+    feedback.noticeText.value = () => t(`已建立 ${items.length} 个用例的运行，可以复制终端命令。`,
+      `Created runs for ${items.length} cases. You can export all requests.`)
+  }
+
+  function skipFrom(items: BatchItem[], start: number) {
+    for (const item of items.slice(start)) if (item.state === 'waiting') item.state = 'skipped'
+  }
+
+  /** 用户停止：当前请求中断，之后的用例不再调用模型。 */
+  function stopBatch() {
+    stopRequested = true
+    direct.stop()
+  }
+
+  /** 手动批次的运行标识放在 URL 的 batch 参数中（非机密），刷新后可据此恢复全部用例。 */
+  function setBatchUrl(runIds: string[]) {
+    const url = new URL(location.href)
+    if (runIds.length) url.searchParams.set('batch', runIds.join(','))
+    else url.searchParams.delete('batch')
+    history.replaceState(null, '', url)
+  }
+
+  /** 手动批次中仍待判题的运行，按用例顺序。 */
+  const manualOpen = computed(() => {
+    const current = batch.value
+    if (!current || current.mode !== 'D0') return []
+    return current.items.filter(item => item.run?.status === 'PENDING')
+  })
+
+  /** 终端命令：包含全部待判题用例的请求。不含 Key，Key 只在本机配置文件中。 */
+  const manualCommand = computed(() => {
+    const open = manualOpen.value
+    if (!open.length) return ''
+    return runCommand(open.map(item => ({ caseId: item.caseId, runId: item.runId!, request: makeRequest(item.run!.messages) })))
+  })
+
+  function copyManualCommand() {
+    const text = manualCommand.value
+    if (!text) return
+    try {
+      model.guardKey(text)
+    } catch (err) {
+      feedback.errorText.value = () => errorMessage(err)
+      return
+    }
+    navigator.clipboard.writeText(text).then(
+      () => { feedback.noticeText.value = () => t('已复制。粘贴到终端运行即可。', 'Copied. Paste it into the terminal and run it.') },
+      () => { feedback.errorText.value = () => t('无法写入剪贴板，请允许浏览器的剪贴板权限后重试。', 'Could not write to the clipboard. Allow clipboard access and try again.') },
+    )
+  }
+
+  /** 手动批次：粘贴内容能解析且覆盖全部待判题用例时，才允许提交。 */
+  /** 粘贴内容的解析错误（如缺少用例）；内容为空时不提示，避免初次打开就报错。 */
+  const manualError = computed<string | null>(() => {
+    const text = manual.pasted.value
+    if (!text.trim()) return null
+    try {
+      parseOutputs(text, manualOpen.value.map(item => item.runId!))
+      return null
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err)
+    }
+  })
+  const manualReady = computed(() =>
+    manualOpen.value.length > 0 && manual.pasted.value.trim() !== '' && manualError.value === null)
+
+  async function gradeManual() {
+    const current = batch.value
+    if (!current || !manualReady.value || feedback.busy.value) return
+    const open = manualOpen.value
+    const outputs = parseOutputs(manual.pasted.value, open.map(item => item.runId!))
+    await feedback.action(async () => {
+      await manual.gradeAll(open.map(item => item.run!), outputs, saved => {
+        const target = current.items.find(item => item.runId === saved.runId)
+        if (target) {
+          target.run = saved
+          target.state = 'done'
+        }
+        if (run.value?.runId === saved.runId) run.value = saved
+        historyRevision.value++
+      })
+      const summary = summarize(current)
+      feedback.noticeText.value = () => t(
+        `判题完成：通过 ${summary.passed}，未通过 ${summary.failed}。`,
+        `Graded: ${summary.passed} passed, ${summary.failed} failed.`,
+      )
+    })
+  }
+
+  /** 在批次结果中切换焦点用例，下方显示它的正文与判定细节。 */
+  function focusCase(caseId: string) {
+    const item = batch.value?.items.find(entry => entry.caseId === caseId)
+    if (!item?.run) return
+    run.value = item.run
+    runGrading.value = problem.value?.cases.find(entry => entry.caseId === caseId)?.grading
+    const url = new URL(location.href)
+    url.searchParams.set('run', item.run.runId)
+    history.replaceState(null, '', url)
   }
 
   async function copyText(text: string, success: FeedbackMessage) {
@@ -437,9 +657,10 @@ export function usePractice() {
 
   return {
     model, feedback, direct, manual,
-    problems, problem, historical, publicCase, run, runGrading, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
+    problems, view, problem, historical, publicCase, run, runGrading, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
     accountMode, profile, authRequired, conflict, draftSaving, historyRevision,
-    load, selectProblem, selectCase, setMode, freeze, copyText, download,
+    load, selectProblem, showList, selectCase, setMode, freeze, copyText, download,
+    batch, manualReady, manualError, manualCommand, copyManualCommand, stopBatch, gradeManual, focusCase,
     openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
   }
 }

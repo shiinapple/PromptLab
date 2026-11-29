@@ -1,3 +1,4 @@
+import { parseBody } from './body'
 import type { Message, MessagePlan } from './messages'
 import { editableSlot } from './slot'
 import { apiErrorMessage, networkErrorMessage } from '../i18n/errors.ts'
@@ -43,9 +44,14 @@ export type Run = {
 }
 
 export class ApiError extends Error {
-  constructor(public readonly code: string | undefined, public readonly status: number,
-    public readonly details: Record<string, unknown> = {}) {
+  readonly code: string | undefined
+  readonly status: number
+  readonly details: Record<string, unknown>
+  constructor(code: string | undefined, status: number, details: Record<string, unknown> = {}) {
     super(apiErrorMessage(code, status))
+    this.code = code
+    this.status = status
+    this.details = details
   }
 }
 
@@ -69,8 +75,9 @@ export async function getJson<T>(path: string, options?: RequestInit): Promise<T
     if (error.code === 'AUTH_REQUIRED') authListeners.forEach(listener => listener())
     throw error
   }
+  // 204 与空正文的 201（如注册）没有 JSON 可解析，直接返回 undefined。
   if (response.status === 204) return undefined as T
-  return response.json()
+  return parseBody<T>(await response.text()) as T
 }
 
 type Csrf = { token: string; headerName: string }

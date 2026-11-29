@@ -9,7 +9,7 @@
 | M0 | GET /api/health | 200 最小就绪状态，未就绪 503；不含构建配置、数据路径或诊断详情 |
 | M1/M3 | GET /api/problems | 当前发布的题目摘要与版本，list 返回 `items`；M1 仅 002。可选 `locale` 查询参数（同上，缺省 `zh-CN`，其他值返回 400 `INVALID_LOCALE`），`title` 按该语言返回。 |
 | M1/M3 | GET /api/problems/{problemId} | 题目、当前版本、公开用例、编辑槽、预览模板和受信资产引用；按 zh-CN/en 返回展示文本。可选 `locale` 查询参数（`zh-CN` 或 `en`，缺省 `zh-CN`；其他值返回 400 `INVALID_LOCALE`）。响应含 `locale`。 |
-| M1 | POST /api/runs | `Idempotency-Key` 请求头，正文含 problemId、version、caseId、mode、slots、受限 requestParams；201 + Location，返回 runId、冻结消息、参数、status、expiresAt。相同意图重试 200。 |
+| M1 | POST /api/runs（测试全部用例时由前端逐个用例调用，见 D21，接口不变） | `Idempotency-Key` 请求头，正文含 problemId、version、caseId、mode、slots、受限 requestParams；201 + Location，返回 runId、冻结消息、参数、status、expiresAt。相同意图重试 200。 |
 | M1 | POST /api/runs/{runId}/result | 提交完整正文或明确的故障/取消；200 返回终态与 feedback，重试与并发见数据模型。 |
 | M1 | GET /api/runs/{runId} | 本人快照与状态，已判题时含原文、verdict 和 checks。 |
 | M4 | GET /api/auth/csrf | 同源返回 token 与 headerName，允许匿名初始化会话。 |
@@ -23,7 +23,7 @@
 | M4 | DELETE /api/submissions/{submissionId} | 移除本人归档标记，成功 204。 |
 | M6 | 账号删除（D20） | `POST /api/account/deletion` 立即删除当前账户及关联数据并撤销会话，成功 204；需会话与 CSRF。删除后该账户的会话与业务接口返回 401，重新登录失败。无 GET 与撤回接口。 |
 
-M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康、获取 CSRF 与登录入口外，业务 API 需要会话。列表规模增长时采用 `limit` 与不透明 `cursor`，返回 `{items, nextCursor}`。游标绑定排序与筛选，读取始终带当前主体。运行详情与列表字段各自白名单，列表不返回模型原文或完整快照。
+M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康、获取 CSRF、登录与自助注册（M7，`POST /api/auth/register`）入口外，业务 API 需要会话。注册入口同样校验 CSRF；其 `400 INVALID_REGISTRATION` 仅表示邮箱和密码规则校验失败，请求解析错误与未知字段仍沿用通用错误码。列表规模增长时采用 `limit` 与不透明 `cursor`，返回 `{items, nextCursor}`。游标绑定排序与筛选，读取始终带当前主体。运行详情与列表字段各自白名单，列表不返回模型原文或完整快照。
 
 ## M4 设置、草稿与列表
 
@@ -31,6 +31,32 @@ M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康�
 - 草稿返回 `{draft}`，字段为 `problemId`、`version`、`caseId`、`slots`、`revision` 和 `updatedAt`。已发布的不同版本可各自读写，复制由客户端主动提交到目标版本。草稿未创建时，revision 冲突返回 `details.serverRevision: 0`。
 - 运行历史和归档列表都支持 `limit`（默认 20，最大 100）和 `cursor`。历史按运行创建时间与运行 ID 倒序，归档按归档时间与归档 ID 倒序。同一游标限同一账号和列表筛选，进程重启后从第一页开始。无下一页时，`nextCursor` 为 `null`。
 - 两种列表的摘要字段一致，包含运行、题目及用例标识、模式、状态、判题结果、运行时间与归档标识/时间。POST 归档返回 `{submissionId, runId, submittedAt}`。
+
+## 全用例测试批次（建议，待确认）
+
+本节是供评审的契约草案。D05、D21 中每个公开用例对应一条运行，直连按顺序执行，手动模式为一次复制终端命令和一次粘贴提交（前端聚合，见 D21、D23）。拟调整的是批次由服务端创建和记录。实际推理仍由客户端或用户工具执行，结果仍通过 `POST /api/runs/{runId}/result` 逐条提交。
+
+| 方法与路径 | 建议契约 |
+|---|---|
+| `POST /api/batches` | 需要会话、CSRF 和 `Idempotency-Key`。请求字段为 `problemId`、`version`、`mode`、`slots`、可选 `requestParams`（沿用单运行接口的校验，当前只接受空对象）。`caseId` 和 `batchId` 属于未知字段。首次创建要求当前发布版本，服务端按题目 `cases` 顺序在一个事务内创建全部快照及运行。成功返回 `201` 和 `Location: /api/batches/{batchId}`。 |
+| `GET /api/batches/{batchId}` | 返回 `{batchId, problemId, version, mode, createdAt, caseCount, runs}`，其中 `caseCount` 为创建时冻结的用例总数。`runs` 按原用例顺序列出仍保留的成员，每项含 `runId`、`caseId`、`status`、`verdict`、`expiresAt`、`finishedAt`，判题尚无结果时 `verdict` 为 `null`。通过 `GET /api/runs/{runId}` 查看单条运行的完整快照与判题明细。批次不存在或属于其他账号时返回 `404 RESOURCE_NOT_FOUND`。 |
+| `GET /api/problems/{problemId}/runs` | 每条运行摘要增加 `batchId`。既有运行和继续通过 `POST /api/runs` 创建的单条运行返回 `null`。排序、游标和分页粒度继续按运行处理。同批成员可能跨页，前端可按 `batchId` 合并行，并通过批次详情补齐尚未加载的成员。 |
+
+创建响应为 `{batchId, problemId, version, mode, createdAt, caseCount, runs}`。`runs` 按 `cases` 顺序返回，每项含 `runId`、`caseId`、`messages`、`requestParams`、`status` 和 `expiresAt`，供客户端直接执行或导出。创建和读取响应均为私有、禁缓存。归档仍通过 `POST /api/submissions` 按 `runId` 操作。
+
+批次幂等键按当前账号和创建端点隔离。同键、同规范化请求返回 `200` 和原批次及原运行 ID，运行状态反映读取时的状态。幂等命中优先于当前发布版本校验，同键不同意图返回 `409 IDEMPOTENCY_CONFLICT`。按原留存规则清理过部分成员后，批次详情仍返回保留的成员，原创建意图的重试返回 `410 BATCH_RUNS_PRUNED`，避免将不完整的回包当成可执行的新批次。
+
+### 备选方案与取舍
+
+备选为保留现有创建流程，在 `POST /api/runs` 增加可选 `batchId`，由前端为一次测试生成并在各用例请求中复用。历史接口同样返回 `batchId`。
+
+| 比较项 | 服务端批次接口（推荐） | 客户端生成 `batchId` |
+|---|---|---|
+| 幂等 | 一个键对应整个测试意图；一次重试恢复原批次和全部运行 ID。 | 每个用例仍需持有自己的幂等键；客户端需要记录运行清单并补发失败或响应丢失的请求。 |
+| 归档 | 归档仍按运行处理，批次有独立的账号归属和原成员数量。部分成员按期清理后，剩余归档可继续关联批次。 | 归档仍按运行处理，标签可以关联仍存在的成员；仅凭同标签的运行无法判断用例缺失是未创建还是已清理。 |
+| 跨用例一致性 | 服务端统一冻结同一版本、模式和输入，按用例顺序原子写入。 | 每个用例单独提交，允许部分成功；要防止同一标签混入不同题目、版本或输入，还需服务端另行校验。 |
+
+推荐方案为一次测试提供明确的创建结果和查询入口，代价是新增两个端点及持久化批次记录。备选的改动更小，适合只需要给历史条目加标签的场景。迁移与留存细节见[批次数据模型草案](DATA_MODEL.md#全用例测试批次建议待确认)。
 
 ## 运行载荷示例
 

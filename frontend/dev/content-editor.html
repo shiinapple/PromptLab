@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>题目内容编辑（仅本地开发）</title>
+    <link rel="stylesheet" href="../src/styles/tokens.css" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        font-family: var(--font-family-base);
+        font-size: var(--font-size-body);
+        color: var(--color-ink);
+        background: var(--color-page);
+        display: grid;
+        grid-template-columns: 280px 1fr;
+        min-height: 100vh;
+      }
+      button, input, textarea { font: inherit; color: inherit; }
+
+      nav {
+        border-right: 1px solid var(--color-line);
+        background: var(--color-card);
+        padding: var(--space-4) var(--space-3);
+        overflow-y: auto;
+      }
+      nav h1 { font-size: var(--font-size-heading); margin: 0 0 var(--space-1); }
+      nav .hint { color: var(--color-muted-ink); font-size: var(--font-size-label); margin: 0 0 var(--space-4); }
+      .problem { margin-bottom: var(--space-4); }
+      .problem h2 { font-size: var(--font-size-label); color: var(--color-muted-ink); margin: 0 0 var(--space-2); font-weight: var(--font-weight-medium); letter-spacing: .04em; }
+      .version { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 var(--space-1); font-weight: var(--font-weight-medium); }
+      .badge { font-size: 11px; padding: 1px 7px; border-radius: var(--radius-pill); background: var(--color-secondary); color: var(--color-secondary-ink); }
+      .badge.live { background: var(--color-warning-surface); color: var(--color-warning-text); }
+      .file {
+        display: block; width: 100%; text-align: left; border: 0; background: none;
+        padding: 6px var(--space-2); border-radius: var(--radius-control); cursor: pointer;
+        color: var(--color-secondary-ink);
+      }
+      .file:hover { background: var(--color-secondary); }
+      .file[aria-current="true"] { background: var(--color-primary); color: var(--color-on-primary); }
+
+      main { padding: var(--space-5) var(--space-6); max-width: 880px; width: 100%; }
+      .crumb { font-size: var(--font-size-label); color: var(--color-muted-ink); font-family: ui-monospace, Menlo, monospace; margin: 0 0 var(--space-2); }
+      h2.title { font-size: var(--font-size-heading); margin: 0 0 var(--space-4); }
+      label.field { display: block; margin-bottom: var(--space-4); }
+      label.field > span { display: block; font-size: var(--font-size-label); color: var(--color-muted-ink); margin-bottom: var(--space-1); }
+      input[type="text"], textarea {
+        width: 100%; border: 1px solid var(--color-line); border-radius: var(--radius-control);
+        background: var(--color-field); padding: var(--space-2) var(--space-3); line-height: 1.6;
+      }
+      textarea.mono { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+      textarea { resize: vertical; }
+      input:focus, textarea:focus { outline: 2px solid var(--color-primary); outline-offset: -1px; }
+      .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+      .chip { font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 2px 8px; border-radius: var(--radius-pill); border: 1px solid var(--color-line); }
+      .chip.ok { color: var(--color-success-text); background: var(--color-success-surface); border-color: var(--color-success-border); }
+      .chip.missing { color: var(--color-error-text); background: var(--color-error-surface); border-color: var(--color-error-border); }
+
+      .notice { border-radius: var(--radius-list); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); border: 1px solid var(--color-warning-border); background: var(--color-warning-surface); color: var(--color-warning-text); font-size: var(--font-size-message); line-height: 1.6; }
+      .notice label { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-2); cursor: pointer; }
+
+      .actions { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-5); flex-wrap: wrap; }
+      .btn { border: 1px solid var(--color-line); background: var(--color-card); border-radius: var(--radius-control); padding: 8px 16px; cursor: pointer; }
+      .btn.primary { background: var(--color-primary); color: var(--color-on-primary); border-color: transparent; }
+      .btn:disabled { opacity: .45; cursor: not-allowed; }
+      .status { font-size: var(--font-size-message); color: var(--color-muted-ink); }
+      .status.ok { color: var(--color-success-text); }
+      .status.err { color: var(--color-error-text); }
+      .dirty { color: var(--color-warning-text); }
+      .empty { color: var(--color-muted-ink); padding: var(--space-6) 0; }
+      @media (max-width: 768px) {
+        body { grid-template-columns: 1fr; }
+        nav { border-right: 0; border-bottom: 1px solid var(--color-line); max-height: 40vh; }
+        main { padding: var(--space-4); }
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <h1>题目内容编辑</h1>
+      <p class="hint">仅本地开发可用。保存后需重启后端，内容才会生效。</p>
+      <div id="nav"></div>
+    </nav>
+    <main id="main">
+      <p class="empty">从左侧选择一个文件。</p>
+    </main>
+    <script type="module" src="./content-editor.js"></script>
+  </body>
+</html>

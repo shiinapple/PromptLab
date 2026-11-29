@@ -74,12 +74,12 @@ public class ProblemCatalog {
 
     public PublishedProblem readPublished(String problemId, Integer requestedVersion) {
         Integer publishedVersion = problemId == null ? null : releases().get(problemId);
-        if (publishedVersion == null) throw new UnknownProblem(problemId);
+        if (publishedVersion == null) throw new UnknownProblem();
         int version = requestedVersion == null ? publishedVersion : requestedVersion;
         if (version > publishedVersion
                 || version < publishedVersion && !resources.getResource(
                         ROOT + problemId + "/v" + version + "/problem.json").exists()) {
-            throw new UnknownProblem(problemId + "/v" + version);
+            throw new UnknownProblem();
         }
         return new PublishedProblem(loadVersion(problemId, version), publishedVersion);
     }
@@ -318,8 +318,8 @@ public class ProblemCatalog {
     }
 
     public static class UnknownProblem extends IllegalArgumentException {
-        UnknownProblem(String id) {
-            super("Missing release for " + id);
+        UnknownProblem() {
+            super("Missing problem release");
         }
     }
 

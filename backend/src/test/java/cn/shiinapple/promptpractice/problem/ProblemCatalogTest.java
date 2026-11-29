@@ -54,8 +54,8 @@ class ProblemCatalogTest {
     void rejectsAProblemNotInTheReleaseManifest() {
         var catalog = new ProblemCatalog(new DefaultResourceLoader());
 
-        assertThatThrownBy(() -> catalog.loadPublished("009")).isInstanceOf(ProblemCatalog.UnknownProblem.class)
-                .hasMessageContaining("release for 009");
+        assertThatThrownBy(() -> catalog.loadPublished("synthetic-email@example.test")).isInstanceOf(ProblemCatalog.UnknownProblem.class)
+                .hasMessage("Missing problem release");
     }
 
     @Test

@@ -1,51 +1,34 @@
-import { ref, type Ref } from 'vue'
+import { ref } from 'vue'
 import { ApiError, readRun, submitResult, type Run } from './api'
-import { checkOutput, importResponse } from './d0'
+import { checkOutput } from './d0'
 import type { Feedback } from './useFeedback'
-import { t } from '../model/copy'
 
-/** 手动运行（D0）：导入或粘贴正文，确认后提交判题。 */
-export function useManualRun(run: Ref<Run | undefined>, feedback: Feedback, guardKey: (text: string) => void) {
-  const raw = ref('')
-  const confirmed = ref(false)
+/** 手动运行（D0）：网页只保存一个文字框的内容（带 runId 的 JSON 数组）；提交时按 runId 拆分并逐条判题（D21）。 */
+export function useManualRun(feedback: Feedback, guardKey: (text: string) => void) {
+  const pasted = ref('')
 
   function reset() {
-    raw.value = ''
-    confirmed.value = false
+    pasted.value = ''
   }
 
-  /** 正文一有变化就要求重新确认。 */
-  function edit(value: string) {
-    raw.value = value
-    confirmed.value = false
-  }
-
-  async function importFile(file: File) {
-    if (feedback.busy.value) return
-    reset()
-    await feedback.action(async () => {
-      raw.value = await importResponse(file)
-      feedback.noticeText.value = () => t('已提取完整正文，请确认它属于当前运行。', 'Output imported. Confirm it belongs to this run.')
-    })
-  }
-
-  async function grade() {
-    if (!run.value || run.value.status !== 'PENDING' || !confirmed.value || feedback.busy.value) return
-    const id = run.value.runId
-    await feedback.action(async () => {
+  /** 逐个提交已解析的正文。某个用例失败不影响其他用例；成功的结果通过 onSaved 回填。 */
+  async function gradeAll(runs: Run[], outputs: Map<string, string>, onSaved: (run: Run) => void) {
+    let failure: unknown
+    for (const pending of runs) {
       try {
-        const output = checkOutput(raw.value)
+        const output = checkOutput(outputs.get(pending.runId) ?? '')
         guardKey(output)
-        run.value = await submitResult(id, { status: 'COMPLETED', rawOutput: output })
-        confirmed.value = false
+        const saved = await submitResult(pending.runId, { status: 'COMPLETED', rawOutput: output })
+        onSaved(saved)
       } catch (err) {
         if (err instanceof ApiError && (err.code === 'RUN_EXPIRED' || err.code === 'RESULT_CONFLICT')) {
-          run.value = await readRun(id).catch(() => run.value)
+          onSaved(await readRun(pending.runId).catch(() => pending))
         }
-        throw err
+        failure ??= err
       }
-    })
+    }
+    if (failure) throw failure
   }
 
-  return { raw, confirmed, reset, edit, importFile, grade }
+  return { pasted, reset, gradeAll }
 }

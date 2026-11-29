@@ -34,12 +34,12 @@ test('Prompt label and hint reference the editor; a validation alert is linked o
   assert.doesNotMatch(valid, /id="prompt-error"/)
 })
 
-test('D0 renders associated file and output labels and names the confirmation checkbox', async () => {
+test('D0 renders two steps: copy the command, then one paste box for all outputs', async () => {
   const render = await renderer('ManualRunSection')
-  const html = render({ raw: '{}', confirmed: false })
-  assert.match(html, /<label[^>]*for="response-file">Import response JSON<\/label><input id="response-file" type="file"/)
-  assert.match(html, /<label[^>]*for="raw">Original model output<\/label><textarea id="raw"/)
-  assert.match(html, /<label class="confirm"><input id="confirm" type="checkbox">\s*I confirm[^<]+<\/label>/)
+  const html = render({ command: 'echo', pasted: '', busy: false, ready: false })
+  assert.match(html, /<textarea[^>]*aria-label="All outputs"/)
+  assert.match(html, /<button id="grade" type="button" class="primary" disabled>Grade all<\/button>/)
+  assert.doesNotMatch(html, /confirm|Import response|Original model output|run-1/)
 })
 
 test('problem disclosure references the panel and renders its expanded state', async () => {
