@@ -35,7 +35,8 @@ class ApiAccess implements WebMvcConfigurer {
                 if (environment.matchesProfiles("local-practice") && method.getBeanType() == PracticeController.class) {
                     return true;
                 }
-                boolean login = "/api/auth/login".equals(path) && "POST".equals(verb);
+                boolean login = ("/api/auth/login".equals(path) || "/api/auth/register".equals(path))
+                        && "POST".equals(verb);
                 if (!login) sessions.requireActive(request);
                 if (!safe) sessions.verifyCsrf(request);
                 if ("cross-site".equals(request.getHeader("Sec-Fetch-Site"))) {

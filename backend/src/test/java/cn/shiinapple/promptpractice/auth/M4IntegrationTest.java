@@ -28,7 +28,10 @@ import cn.shiinapple.promptpractice.maintenance.RunMaintenance;
 import cn.shiinapple.promptpractice.ops.Operations;
 import com.sun.net.httpserver.HttpServer;
 import cn.shiinapple.promptpractice.practice.PracticeError;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +55,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @DirtiesContext
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class M4IntegrationTest {
     @TempDir static Path directory;
 
@@ -165,6 +169,59 @@ class M4IntegrationTest {
             assertFalse(response.body.has("token"), path);
             assertFalse(response.body.has("trace"), path);
         }
+    }
+
+    @Test
+    @Order(1)
+    void registersWithEmailAndPasswordWithoutVerificationEmail() throws Exception {
+        var anonymous = csrf(null);
+        String email = "Reg-" + UUID.randomUUID() + "@Example.test";
+        String password = "correct horse " + UUID.randomUUID();
+        var created = send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                Map.of("email", email, "password", password));
+        assertEquals(201, created.status);
+        var session = csrf(created.cookie());
+        var me = get("/api/me", session);
+        assertEquals(200, me.status);
+        assertEquals(email.trim().toLowerCase(Locale.ROOT), me.body.path("email").asText());
+        assertEquals(204, send("POST", "/api/auth/logout", session.cookie(), session.token(), null).status);
+        login(new User(null, email, password));
+    }
+
+    @Test
+    @Order(2)
+    void rejectsInvalidRegistrationDuplicatesUnknownFieldsAndMissingCsrf() throws Exception {
+        var anonymous = csrf(null);
+        var existing = createUser();
+        assertEquals(403, send("POST", "/api/auth/register", null, null,
+                Map.of("email", "a" + UUID.randomUUID() + "@example.test", "password", "correct horse 12345")).status);
+        var shortPassword = send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                Map.of("email", "b" + UUID.randomUUID() + "@example.test", "password", "short"));
+        assertEquals(400, shortPassword.status);
+        assertEquals("INVALID_REGISTRATION", shortPassword.body.path("code").asText());
+        var duplicate = send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                Map.of("email", existing.email(), "password", "correct horse 12345"));
+        assertEquals(409, duplicate.status);
+        assertEquals("EMAIL_ALREADY_EXISTS", duplicate.body.path("code").asText());
+        var unknown = send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                Map.of("email", "c" + UUID.randomUUID() + "@example.test", "password", "correct horse 12345",
+                        "role", "ADMIN"));
+        assertEquals(400, unknown.status);
+        assertEquals("UNKNOWN_FIELD", unknown.body.path("code").asText());
+    }
+
+    @Test
+    @Order(3)
+    void limitsRegistrationAttemptsPerSource() throws Exception {
+        var statuses = new java.util.ArrayList<Integer>();
+        for (int i = 0; i < 8; i++) {
+            var anonymous = csrf(null);
+            statuses.add(send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                    Map.of("email", "limit" + UUID.randomUUID() + "@example.test",
+                            "password", "correct horse 12345")).status);
+        }
+        assertTrue(statuses.contains(429), statuses.toString());
+        assertEquals(429, statuses.get(statuses.size() - 1));
     }
 
     @Test

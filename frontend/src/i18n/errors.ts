@@ -10,6 +10,8 @@ export const apiErrorText: Record<string, Text> = {
   INVALID_IDEMPOTENCY_KEY: { 'zh-CN': '运行请求标识无效，请重新创建运行。', en: 'The run request key is invalid. Create the run again.' },
   INVALID_LOCALE: { 'zh-CN': '不支持的语言，只能是中文或 English。', en: 'Unsupported language. Use Chinese or English.' },
   AUTH_REQUIRED: { 'zh-CN': '请先登录。', en: 'Sign in first.' },
+  INVALID_REGISTRATION: { 'zh-CN': '请填写有效邮箱，密码为 12 到 256 个字符。', en: 'Enter a valid email and a password of 12 to 256 characters.' },
+  EMAIL_ALREADY_EXISTS: { 'zh-CN': '该邮箱已注册，请直接登录或换一个邮箱。', en: 'This email is already registered. Sign in or use another email.' },
   INVALID_CREDENTIALS: { 'zh-CN': '邮箱或密码不正确，或账号不可用。', en: 'Incorrect email or password, or the account is unavailable.' },
   CSRF_INVALID: { 'zh-CN': '本地会话已更新，请重试。', en: 'The session was updated. Try again.' },
   FORBIDDEN: { 'zh-CN': '没有权限执行此操作。', en: 'You do not have permission for this action.' },

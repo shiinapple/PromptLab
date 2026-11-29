@@ -14,6 +14,7 @@ class LoginLimits {
     private static final int MAX_TRACKED = 4096;
     private final Map<String, Attempts> sources = new HashMap<>();
     private final Map<String, Attempts> emails = new HashMap<>();
+    private final Map<String, Attempts> registrations = new HashMap<>();
     private final Semaphore workers = new Semaphore(2);
 
     String authenticate(Accounts accounts, String source, String email, String password) {
@@ -25,6 +26,10 @@ class LoginLimits {
         } finally {
             workers.release();
         }
+    }
+
+    synchronized void register(String source) {
+        count(registrations, source, 5, System.nanoTime());
     }
 
     private synchronized void reserve(String source, String email) {

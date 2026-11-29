@@ -49,6 +49,12 @@ export async function login(email: string, password: string) {
   refreshCsrf()
 }
 
+/** 邮箱注册：不发送验证邮件，成功后服务端直接建立会话。 */
+export async function register(email: string, password: string) {
+  await post<void>('/api/auth/register', { email, password })
+  refreshCsrf()
+}
+
 export async function logout() {
   await post<void>('/api/auth/logout', {})
   refreshCsrf()

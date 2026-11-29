@@ -14,6 +14,7 @@
 | M1 | GET /api/runs/{runId} | 本人快照与状态，已判题时含原文、verdict 和 checks。 |
 | M4 | GET /api/auth/csrf | 同源返回 token 与 headerName，允许匿名初始化会话。 |
 | M4 | POST /api/auth/login；POST /api/auth/logout | 登录接收 email、password，成功 204；退出使会话失效并返回 204。两者校验 CSRF。 |
+| M7 | POST /api/auth/register | 邮箱与密码注册（密码 12–256 字符），不发验证邮件；成功 201 并直接建立会话。校验 CSRF，按来源 IP 每分钟 5 次限频；非法输入 400 `INVALID_REGISTRATION`，邮箱已存在 409 `EMAIL_ALREADY_EXISTS`。 |
 | M4 | GET /api/me | 用户标识、显示信息。无有效会话返回 401。 |
 | M4 | GET/PATCH /api/settings | 读取或更新 locale 与允许的编辑器偏好。`locale` 仅接受 `zh-CN` 或 `en`，其他值（含非字符串）返回 400 `INVALID_LOCALE`。PATCH 返回保存后的记录。 |
 | M4 | GET/PUT /api/problems/{problemId}/draft | GET 可带 version，缺省取当前版，无草稿返回 `draft: null`。PUT 明确 version、caseId、slots、revision，创建返回 201，更新 200。旧版草稿可读取并复制到当前版。 |
