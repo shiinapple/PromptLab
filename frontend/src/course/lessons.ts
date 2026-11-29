@@ -17,7 +17,7 @@ export interface Lesson {
 
 export const lessons: Lesson[] = [
   { n: 0, title: '怎么使用这个网站', group: '开始前', problem: null, guide: true, scene: '', task: '', judge: '', use: '' },
-  { n: 1, title: '定义任务', group: '第一段 · 把事情说清楚', problem: '001',
+  { n: 1, title: '定义任务', group: '第一段 · 把事情说清楚', problem: '004',
     scene: '店长让你把周会记录压成一句话发到群里。周会聊了十几分钟，记录很长，大家都没时间看完。',
     task: '题 A：把会议记录总结为一句话，不超过 40 字。',
     judge: '只有一句话；字数不超过 40 字。两条都满足才算通过。',

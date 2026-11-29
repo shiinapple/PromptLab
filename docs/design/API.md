@@ -135,3 +135,20 @@ M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康�
 M0 的 `GET /api/health` 在应用接受流量时返回 `200 {"status":"UP"}`。启动迁移完成后应用才进入就绪状态。应用拒绝流量时返回 `503 TEMPORARILY_UNAVAILABLE`。此接口读取应用就绪状态。M0 已覆盖 MVC 路由 404 `RESOURCE_NOT_FOUND` 和方法 405 `METHOD_NOT_ALLOWED`，405 保留 `Allow` 响应头。
 
 `FORMAT_ERROR` 和 `WRONG_ANSWER` 是判题结果，符合 API 载荷约束的作答正常返回 200。错误详情只返回预先允许的字段路径、枚举或安全数值，不含原始请求内容、SQL、栈、内部配置、模型地址和凭据。
+
+## 前端判题契约（待实现）
+
+所有者 2026-11-29 决定：所有题目在前端判定，服务端不再判题。本节是实现依据，任务见 [FRONTEND-JUDGE](../tasks/FRONTEND-JUDGE.md)。
+
+- `GET /api/problems/{problemId}`（含 `?version=`）：响应返回该版本的 `outputMode`（题包缺省为 `json`）。`json` 题的 `judge.schema` 为该版本的 `schema.json` 原文。`text` 题省略 `judge`。每个 `cases[]` 的 `assertions` 原样下发，保留 `grading`。
+- `POST /api/runs/{runId}/result`，`status` 为 `COMPLETED` 时，请求增加必填 `judgement`：`{"verdict": "PASSED" | "FORMAT_ERROR" | "WRONG_ANSWER", "checks": [...]}`。`checks` 的每项为 `id`、`path`、`status`（`PASS`/`FAIL`）、`code`、`expected`、`actual`，与原服务端判题投影一致。
+- 服务端不解析 `rawOutput` 判题；原文照常保存并限长。校验规则：
+  - `verdict` 必须在枚举内；`checks` 不超过 64 项，每项只接受上述字段，超出返回 422 `INVALID_RESULT`。
+  - `PASSED` 要求提交的检查项全部 `PASS`。
+  - `json` 题接受 `json`、`schema` 和该用例的断言 ID。`FORMAT_ERROR` 要求 `json` 或 `schema` 失败。`WRONG_ANSWER` 要求 `json`、`schema` 通过且至少一条断言失败。
+  - `text` 题仅接受该用例的断言 ID，禁止出现 `json` 或 `schema`。`WRONG_ANSWER` 要求至少一条断言失败，`FORMAT_ERROR` 返回 422。
+  - 检查 ID 非法或 `verdict` 与 `checks` 不一致时返回 422 `INVALID_RESULT`。
+- 存储：`judged_by = 'client'`，并记录题包内容哈希 `rules_hash`，即运行所用版本的 `hashes.json` 登记值。响应增加 `judgedBy` 字段。
+- 历史运行保持 `judged_by = 'server'`，显示为“服务端判定”。
+- 页面和历史标注“前端判定”。这只是学习记录的自报结果，不作为可信排名依据（D01）。
+- 其它错误码和 `reported` 字段沿用既有约定。

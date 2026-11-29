@@ -38,8 +38,11 @@ class PresentationIntegrationTest {
     private static final String ADMIN = "/api/admin/problems/001/presentation";
     private static final String PROBLEM = "/api/problems/001";
     private static final String DRAFT = PROBLEM + "/draft";
-    private static final Map<String, String> RESULT = Map.of(
-            "status", "COMPLETED", "rawOutput", "{\"name\":\"Eileen\",\"reply\":\"I can help.\"}");
+    private static final String RAW_OUTPUT = "{\"name\":\"Eileen\",\"reply\":\"I can help.\"}";
+    private static final Map<String, Object> JUDGEMENT = Map.of("verdict", "PASSED", "checks", List.of(
+            Map.of("id", "json", "status", "PASS"), Map.of("id", "schema", "status", "PASS")));
+    private static final Map<String, Object> RESULT = Map.of(
+            "status", "COMPLETED", "rawOutput", RAW_OUTPUT, "judgement", JUDGEMENT);
 
     @TempDir Path directory;
 
@@ -161,19 +164,32 @@ class PresentationIntegrationTest {
     }
 
     @Test
-    void migratesV8WithExistingDataAndVerifiesIntegrity() throws Exception {
+    void migratesV8ThroughV10WithExistingDataAndVerifiesIntegrity() throws Exception {
         String owner;
         String password = UUID.randomUUID().toString();
-        JsonNode run;
+        Map<String, Object> legacyRun;
+        Map<String, Object> legacySnapshot;
         try (var server = start(null, "--spring.flyway.target=8")) {
             var jdbc = server.jdbc();
             assertEquals("8", version(jdbc));
             owner = server.context.getBean(Accounts.class).create("existing@example.test", password);
             jdbc.sql("INSERT INTO user_settings VALUES (?, 'en', '{}', 1)").param(owner).update();
-            var session = server.login("existing@example.test", password);
-            run = server.run(session, JSON.valueToTree(Map.of("system", "Existing prompt")));
+            jdbc.sql("""
+                    INSERT INTO prompt_snapshots (id, user_id, problem_id, version, case_id,
+                        slots_json, messages_json, request_params_json, created_at)
+                    VALUES ('legacy-snapshot', ?, '001', 1, 'case-1', '{"system":"Existing prompt"}',
+                        '[{"role":"system","content":"Existing prompt"}]', '{}', 1)
+                    """).param(owner).update();
+            jdbc.sql("""
+                    INSERT INTO runs (id, user_id, snapshot_id, mode, idempotency_key, create_digest, status,
+                        result_digest, raw_output, verdict, checks_json, created_at, expires_at, finished_at)
+                    VALUES ('legacy-run', ?, 'legacy-snapshot', 'D0', 'legacy-key', 'create-digest', 'COMPLETED',
+                        'result-digest', ?, 'PASSED', ?, 1, 3, 2)
+                    """).params(owner, RAW_OUTPUT, JSON.writeValueAsString(JUDGEMENT.get("checks"))).update();
+            legacyRun = jdbc.sql("SELECT * FROM runs WHERE id = 'legacy-run'").query().singleRow();
+            legacySnapshot = jdbc.sql("SELECT * FROM prompt_snapshots WHERE id = 'legacy-snapshot'").query().singleRow();
         }
-        try (var server = start(null)) {
+        try (var server = start(null, "--spring.flyway.target=9")) {
             var jdbc = server.jdbc();
             assertEquals("9", version(jdbc));
             assertEquals("ok", jdbc.sql("PRAGMA integrity_check").query(String.class).single());
@@ -182,8 +198,28 @@ class PresentationIntegrationTest {
                     .param(owner).query(String.class).single());
             assertEquals(0, count(jdbc, "problem_presentation"));
             assertEquals(0, count(jdbc, "problem_presentation_audit"));
+            assertEquals(legacyRun, jdbc.sql("SELECT * FROM runs WHERE id = 'legacy-run'").query().singleRow());
+            assertEquals(legacySnapshot, jdbc.sql("SELECT * FROM prompt_snapshots WHERE id = 'legacy-snapshot'").query().singleRow());
+        }
+        try (var server = start(null)) {
+            var jdbc = server.jdbc();
+            assertEquals("10", version(jdbc));
+            assertEquals("ok", jdbc.sql("PRAGMA integrity_check").query(String.class).single());
+            assertTrue(jdbc.sql("PRAGMA foreign_key_check").query().listOfRows().isEmpty());
+            var migrated = new java.util.LinkedHashMap<>(
+                    jdbc.sql("SELECT * FROM runs WHERE id = 'legacy-run'").query().singleRow());
+            assertEquals("server", migrated.remove("judged_by"));
+            assertTrue(migrated.containsKey("rules_hash"));
+            assertNull(migrated.remove("rules_hash"));
+            assertEquals(legacyRun, migrated);
+            assertEquals(legacySnapshot, jdbc.sql("SELECT * FROM prompt_snapshots WHERE id = 'legacy-snapshot'").query().singleRow());
             var session = server.login("existing@example.test", password);
-            assertEquals(run, server.get("/api/runs/" + run.path("runId").stringValue(), session));
+            var run = server.get("/api/runs/legacy-run", session);
+            assertEquals("server", run.path("judgedBy").stringValue());
+            assertEquals(RAW_OUTPUT, run.path("rawOutput").stringValue());
+            assertEquals("PASSED", run.path("verdict").stringValue());
+            assertEquals(JSON.valueToTree(JUDGEMENT.get("checks")), run.path("checks"));
+            assertEquals("Existing prompt", run.at("/messages/0/content").stringValue());
         }
     }
 

@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 import cn.shiinapple.promptpractice.auth.Sessions;
-import cn.shiinapple.promptpractice.judge.JudgeService;
 import org.springframework.core.env.Environment;
 
 import static cn.shiinapple.promptpractice.practice.ApiInput.*;
@@ -33,7 +32,8 @@ import cn.shiinapple.promptpractice.problem.ProblemCatalog;
 @RestController
 public class PracticeController {
     private static final String CSRF = "X-Practice-CSRF";
-    private static final int MAX_RESULT_BYTES = JudgeService.MAX_OUTPUT_BYTES * 6 + 4096;
+    private static final int MAX_OUTPUT_BYTES = 256 * 1024;
+    private static final int MAX_RESULT_BYTES = MAX_OUTPUT_BYTES * 6 + 4096;
     private static final Set<String> FAILURES = Set.of("TIMEOUT", "UPSTREAM_ERROR", "TRUNCATED", "PROTOCOL_ERROR");
     private final PracticeRuns runs;
     private final ProblemCatalog catalog;
@@ -82,7 +82,10 @@ public class PracticeController {
                 "cases", pack.cases().stream().map(item -> Map.of(
                         "caseId", item.caseId(), "inputLocale", item.definition().path("inputLocale"),
                         "variables", item.variables(),
+                        "assertions", item.assertions(),
                         "grading", item.assertions().isEmpty() ? "STRUCTURE_ONLY" : "RULES")).toList()));
+        detail.put("outputMode", pack.outputMode());
+        if (pack.schema() != null) detail.put("judge", Map.of("schema", pack.schema()));
         if (text.has("i18n")) detail.put("i18n", text.path("i18n"));
         return ok(detail);
     }
@@ -127,11 +130,13 @@ public class PracticeController {
         String status = string(result.path("status"), 16);
         String raw = null;
         String failure = null;
+        ClientJudgement judgement = null;
         switch (status) {
             case "COMPLETED" -> {
-                fields(result, Set.of("status", "rawOutput", "reported"));
-                raw = string(result.path("rawOutput"), JudgeService.MAX_OUTPUT_BYTES);
+                fields(result, Set.of("status", "rawOutput", "reported", "judgement"));
+                raw = string(result.path("rawOutput"), MAX_OUTPUT_BYTES);
                 if (raw.isBlank()) throw new PracticeError(422, "INVALID_RESULT");
+                judgement = ClientJudgement.read(result.path("judgement"));
             }
             case "FAILED" -> {
                 fields(result, Set.of("status", "failureCode", "reported"));
@@ -142,7 +147,7 @@ public class PracticeController {
             default -> throw new PracticeError(422, "INVALID_RESULT");
         }
         Map<String, Object> reported = result.has("reported") ? reported(result.path("reported")) : Map.of();
-        return ok(runs.submit(owner, id, new PracticeRuns.Submission(status, raw, failure, reported)));
+        return ok(runs.submit(owner, id, new PracticeRuns.Submission(status, raw, failure, reported, judgement)));
     }
 
     private static Map<String, Object> reported(JsonNode node) {

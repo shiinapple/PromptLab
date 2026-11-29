@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -24,10 +25,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import cn.shiinapple.promptpractice.common.SqliteWrites;
-import cn.shiinapple.promptpractice.judge.JudgeService;
 import cn.shiinapple.promptpractice.maintenance.RunRetention;
 import cn.shiinapple.promptpractice.problem.ProblemCatalog;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -43,29 +44,27 @@ public class PracticeRuns implements ApplicationRunner {
     private final JdbcClient jdbc;
     private final SqliteWrites write;
     private final ProblemCatalog catalog;
-    private final JudgeService judge;
     private final String localOwner;
     private final Clock clock;
     private final RunRetention retention;
 
     @Autowired
-    PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog, JudgeService judge,
+    PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog,
             Environment environment, RunRetention retention) {
-        this(jdbc, transactions, catalog, judge, localSubject(environment), Clock.systemUTC(), retention);
+        this(jdbc, transactions, catalog, localSubject(environment), Clock.systemUTC(), retention);
     }
 
-    PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog, JudgeService judge,
+    PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog,
             String owner, Clock clock) {
-        this(jdbc, transactions, catalog, judge, owner, clock, new RunRetention(Duration.ofHours(24), Duration.ofMinutes(10)));
+        this(jdbc, transactions, catalog, owner, clock, new RunRetention(Duration.ofHours(24), Duration.ofMinutes(10)));
     }
 
     private PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog,
-            JudgeService judge, String owner, Clock clock, RunRetention retention) {
+            String owner, Clock clock, RunRetention retention) {
         if (owner != null && !owner.matches("[a-zA-Z0-9_-]{1,64}")) throw new IllegalArgumentException("Invalid local subject");
         this.jdbc = jdbc;
         this.write = new SqliteWrites(transactions, jdbc);
         this.catalog = catalog;
-        this.judge = judge;
         this.localOwner = owner;
         this.clock = clock;
         this.retention = retention;
@@ -191,27 +190,25 @@ public class PracticeRuns implements ApplicationRunner {
     }
 
     Run submit(String owner, String id, Submission intent) {
-        String digest = digest(List.of("result-v1", intent.status(), intent.rawOutput() == null ? "" : intent.rawOutput(),
-                intent.failureCode() == null ? "" : intent.failureCode(), new TreeMap<>(intent.reported())));
+        var judgement = intent.judgement();
+        String digest = resultDigest(intent);
         Stored before = byId(owner, id);
         Run replay = existingResult(before, digest, clock.millis());
         if (replay != null) return replay;
 
-        JudgeService.Result grade = null;
-        if ("COMPLETED".equals(intent.status())) {
+        if (judgement != null) {
             var pack = catalog.loadVersion(before.problemId(), before.version());
             var problemCase = pack.findCase(before.caseId());
             if (!pack.contentHash().equals(before.contentHash()) || problemCase == null) {
                 throw new IllegalStateException("Run problem snapshot unavailable");
             }
-            try {
-                grade = judge.judge(intent.rawOutput(), pack.schema(), problemCase.assertions());
-            } catch (JudgeService.OutputLimit limit) {
-                throw new PracticeError(413, "PAYLOAD_TOO_LARGE");
-            }
+            judgement.validate(pack.outputMode(), problemCase.assertions());
         }
-        String verdict = grade == null ? null : grade.verdict();
-        String checks = grade == null ? null : JSON.writeValueAsString(grade.checks());
+        String verdict = judgement == null ? null : judgement.verdict();
+        String checks = judgement == null ? null : JSON.writeValueAsString(judgement.checks());
+        String judgedBy = judgement == null ? before.judgedBy() : "client";
+        // Startup verifies the registered hash against hashes.json for each released version.
+        String rulesHash = judgement == null ? null : before.contentHash();
         String reported = intent.reported().isEmpty() ? null : JSON.writeValueAsString(intent.reported());
         return write.execute(() -> {
             // SqliteWrites has acquired the write reservation before this clock read.
@@ -219,11 +216,12 @@ public class PracticeRuns implements ApplicationRunner {
             int updated = jdbc.sql("""
                     UPDATE runs SET status = :status, result_digest = :digest, raw_output = :raw,
                       reported_meta_json = :meta, failure_code = :failureCode, verdict = :verdict,
-                      checks_json = :checks, finished_at = :now
+                      checks_json = :checks, judged_by = :judgedBy, rules_hash = :rulesHash, finished_at = :now
                     WHERE id = :id AND user_id = :owner AND status = 'PENDING' AND expires_at > :now
                     """).param("status", intent.status()).param("digest", digest).param("raw", intent.rawOutput())
                     .param("meta", reported).param("failureCode", intent.failureCode()).param("verdict", verdict)
-                    .param("checks", checks).param("now", now).param("id", id).param("owner", owner).update();
+                    .param("checks", checks).param("judgedBy", judgedBy).param("rulesHash", rulesHash)
+                    .param("now", now).param("id", id).param("owner", owner).update();
             Stored winner = byId(owner, id);
             return updated == 1 ? winner.view(now) : existingResult(winner, digest, now);
         });
@@ -259,7 +257,8 @@ public class PracticeRuns implements ApplicationRunner {
                 rs.getString("create_digest"), rs.getString("result_digest"), rs.getLong("created_at"),
                 rs.getLong("expires_at"), rs.getObject("finished_at") == null ? null : rs.getLong("finished_at"),
                 json(rs, "messages_json"), json(rs, "request_params_json"), rs.getString("raw_output"),
-                rs.getString("verdict"), json(rs, "checks_json"), json(rs, "reported_meta_json"), rs.getString("failure_code"));
+                rs.getString("verdict"), json(rs, "checks_json"), json(rs, "reported_meta_json"),
+                rs.getString("failure_code"), rs.getString("judged_by"));
     }
 
     private static JsonNode json(ResultSet rs, String column) throws SQLException {
@@ -267,9 +266,22 @@ public class PracticeRuns implements ApplicationRunner {
         return data == null ? null : JSON.readTree(data);
     }
 
+    private static String resultDigest(Submission intent) {
+        var judgement = intent.judgement();
+        var ordered = new ArrayList<Object>(List.of(judgement == null ? "result-v1" : "result-v2",
+                intent.status(), intent.rawOutput() == null ? "" : intent.rawOutput(),
+                intent.failureCode() == null ? "" : intent.failureCode(), new TreeMap<>(intent.reported())));
+        if (judgement != null) {
+            ordered.add(judgement.verdict());
+            ordered.add(judgement.checks());
+        }
+        return digest(ordered);
+    }
+
     private static String digest(Object ordered) {
         try {
-            byte[] json = JSON.writeValueAsString(ordered).getBytes(StandardCharsets.UTF_8);
+            byte[] json = JSON.writer().with(JsonNodeFeature.WRITE_PROPERTIES_SORTED)
+                    .writeValueAsString(ordered).getBytes(StandardCharsets.UTF_8);
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json));
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException(error);
@@ -281,7 +293,8 @@ public class PracticeRuns implements ApplicationRunner {
     record Create(String problemId, int version, String caseId, String mode, Map<String, String> slots) {
     }
 
-    record Submission(String status, String rawOutput, String failureCode, Map<String, Object> reported) {
+    record Submission(String status, String rawOutput, String failureCode, Map<String, Object> reported,
+            ClientJudgement judgement) {
     }
 
     record Created(boolean fresh, Run run) {
@@ -289,7 +302,7 @@ public class PracticeRuns implements ApplicationRunner {
 
     record Run(String runId, String problemId, int version, String caseId, String mode, String status,
             String createdAt, String expiresAt, String finishedAt, JsonNode messages, JsonNode requestParams,
-            String rawOutput, String verdict, JsonNode checks, JsonNode reported, String failureCode) {
+            String rawOutput, String verdict, JsonNode checks, JsonNode reported, String failureCode, String judgedBy) {
         @Override
         public String toString() {
             // MVC debug logging must not render the Prompt or model output.
@@ -299,12 +312,13 @@ public class PracticeRuns implements ApplicationRunner {
 
     private record Stored(String id, String problemId, int version, String caseId, String contentHash, String mode,
             String status, String createDigest, String resultDigest, long createdAt, long expiresAt, Long finishedAt,
-            JsonNode messages, JsonNode params, String raw, String verdict, JsonNode checks, JsonNode reported, String failure) {
+            JsonNode messages, JsonNode params, String raw, String verdict, JsonNode checks, JsonNode reported,
+            String failure, String judgedBy) {
         Run view(long now) {
             boolean expired = "PENDING".equals(status) && expiresAt <= now;
             String finished = expired ? instant(expiresAt) : finishedAt == null ? null : instant(finishedAt);
             return new Run(id, problemId, version, caseId, mode, expired ? "EXPIRED" : status, instant(createdAt),
-                    instant(expiresAt), finished, messages, params, raw, verdict, checks, reported, failure);
+                    instant(expiresAt), finished, messages, params, raw, verdict, checks, reported, failure, judgedBy);
         }
 
         private static String instant(long timestamp) {

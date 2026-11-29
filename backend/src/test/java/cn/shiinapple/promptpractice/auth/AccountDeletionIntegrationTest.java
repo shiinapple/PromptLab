@@ -179,7 +179,9 @@ class AccountDeletionIntegrationTest {
         assertEquals(201, created.status);
         String run = created.body.path("runId").asText();
         assertEquals(200, send(http, "POST", "/api/runs/" + run + "/result", session,
-                Map.of("status", "COMPLETED", "rawOutput", "{}")).status);
+                Map.of("status", "COMPLETED", "rawOutput", "{}", "judgement",
+                        Map.of("verdict", "FORMAT_ERROR", "checks",
+                                java.util.List.of(Map.of("id", "schema", "status", "FAIL"))))).status);
         assertEquals(201, send(http, "POST", "/api/submissions", session, Map.of("runId", run)).status);
         return run;
     }

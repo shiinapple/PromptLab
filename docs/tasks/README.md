@@ -12,5 +12,6 @@
 | [M5](M5.md) | M5-01–M5-05 | 中英双语与语言偏好同步、首次使用与故障引导、窄屏布局、可访问反馈与总验收 |
 | [M6](M6.md) | M6-01–M6-07（草稿） | 真实 HTTPS 与网关授权验证、目标主机性能、安全复验、备份恢复与回滚演练、跨平台 D0 |
 | [HOT-UPDATE](HOT-UPDATE.md) | 题目展示热更新（DONE） | V9 覆盖与审计、管理 API、SQLite CLI |
+| [FRONTEND-JUDGE](FRONTEND-JUDGE.md) | 前端判题后端契约（DONE） | 规则下发、客户端结果校验与持久化、V10 迁移 |
 
 在仓库根目录按编号定位任务，例如 `rg -n '^## M1-03' docs/tasks`。任务进入实施前，核对 [DECISIONS](../DECISIONS.md) 中对应工程建议和所有者决策的时机。

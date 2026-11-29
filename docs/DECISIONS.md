@@ -93,3 +93,6 @@
 | 2026-11-28 | Q06 / Q13 / Q21 | 待确认 | 讲座原题可引入；Schema 保持自研子集（C）；003 导出仅 data URL 的 request.json（A） | 所有者确认 | PROBLEMS、POC-07 |
 | 2026-11-28 | Q01 / Q10 | 待提供测试站、网关、浏览器与授权 | 授权参数已确认（见已确定） | 所有者确认；[M6 授权参数](tasks/M6.md)；站点实测待 M6-02 | M6、TESTING |
 | 2026-11-28 | Q02 补充 | 公开自助注册后置 | 开放邮箱加密码自助注册，不发验证邮件，注册后直接登录；邮件找回仍后置 | 所有者指示；实现见 `POST /api/auth/register`，后端与前端测试见 M7 报告 | API、M7、STATUS |
+| 2026-11-29 | 课程 2–13 题目契约 | 第 2–13 课无练习，判题草案只覆盖长度与包含 | 所有者同意扩展 J2–J9 断言（顺序、不得包含、字数下限、标签内容、逐行、行不重复、词表与字符集、引文核对）；D2、D3、D5、D6 采用建议；D1、D4、D7 待定 | 所有者确认；规格见 [LESSON_PROBLEMS](design/LESSON_PROBLEMS.md)，实施前需后端按契约完成 | JUDGE、PROBLEMS、lessons.ts |
+| 2026-11-29 | 判题位置 | Java 服务端对所有题目严格判题（JUDGE、ARCHITECTURE、AGENTS） | 所有题目在浏览器前端判定；判题规则随题包提供，服务端不再作为判题方 | 所有者指示。2026-11-29 所有者补充：所有规则（含 001、002）迁到前端，Codex 删除服务端判题。结果存储：客户端提交 judgement（verdict、checks），服务端不重判，校验枚举与规则 id，记录 judged_by=client 与题包哈希；历史运行保持 judged_by=server。断言随题包下发，页面不再隐藏断言。实现与契约见 [FRONTEND-JUDGE 任务卡](tasks/FRONTEND-JUDGE.md) | JUDGE、ARCHITECTURE、PROBLEMS、API、AGENTS、lessons |
+| 2026-11-29 | 纯文本题型 | 只有 JSON 题型 | 题目可声明 `outputMode: text`，断言 `sentenceCount`、`maxChars`、`containsAll`，由前端执行；第 1 课接入题 004 | 所有者指示“现在做”；题号 004（003 为票据题） | JUDGE、API、PROBLEMS、lessons |

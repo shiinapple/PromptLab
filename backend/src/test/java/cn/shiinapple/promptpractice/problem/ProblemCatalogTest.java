@@ -42,12 +42,73 @@ class ProblemCatalogTest {
 
         assertThat(pack.problemId()).isEqualTo("002");
         assertThat(pack.version()).isEqualTo(1);
+        assertThat(pack.outputMode()).isEqualTo("json");
         assertThat(pack.cases().getFirst().caseId()).isEqualTo("case-1");
         assertThat(pack.translations()).containsOnlyKeys("zh-CN", "en");
         assertThat(pack.cases().getFirst().variables().path("requirement").stringValue()).contains("5、6、7、11、12、13");
         assertThat(pack.schema().at("/properties/cases/items/properties/length/type").stringValue()).isEqualTo("integer");
         assertThat(pack.cases().getFirst().fixtures()).extracting(fixture -> fixture.path("verdict").stringValue())
                 .containsExactly("PASSED", "FORMAT_ERROR", "FORMAT_ERROR", "WRONG_ANSWER");
+    }
+
+    @Test
+    void loadsExplicitJsonMode() {
+        var catalog = withReplacement("problem.json", problem(
+                "{\"user\":{\"requiredVariables\":[\"requirement\"]}}",
+                "[{\"role\":\"user\",\"parts\":[{\"type\":\"slot\",\"name\":\"user\"}]}]")
+                .replaceFirst("\\{", "{\"outputMode\":\"json\","));
+
+        assertThat(catalog.loadVersion("002", 1).outputMode()).isEqualTo("json");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"xml\"", "\"\"", "null", "42"})
+    void rejectsInvalidOutputModes(String outputMode) {
+        var catalog = withReplacement("problem.json",
+                "{\"problemId\":\"002\",\"version\":1,\"outputMode\":" + outputMode + "}");
+
+        assertThatThrownBy(() -> catalog.loadVersion("002", 1))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid outputMode");
+    }
+
+    @Test
+    void loadsTextPackWithoutAccessingSchema() {
+        var catalog = new ProblemCatalog(new DefaultResourceLoader() {
+            @Override
+            public Resource getResource(String location) {
+                if (location.endsWith("/004/v1/schema.json")) {
+                    throw new AssertionError("Text packs must not access schema.json");
+                }
+                return super.getResource(location);
+            }
+        });
+
+        var pack = catalog.loadVersion("004", 1);
+
+        assertThat(pack.outputMode()).isEqualTo("text");
+        assertThat(pack.schema()).isNull();
+        assertThat(pack.findCase("case-1").assertions()).extracting(assertion -> assertion.path("id").stringValue())
+                .containsExactly("one-sentence", "max-40-chars");
+    }
+
+    @Test
+    void rejectsTextFixtureWithAnUnknownAssertionId() {
+        var catalog = new ProblemCatalog(new DefaultResourceLoader() {
+            @Override
+            public Resource getResource(String location) {
+                if (location.endsWith("/004/v1/fixtures/case-1.json")) {
+                    return new ByteArrayResource("""
+                            [{"id":"unknown-check","rawOutput":"示例。","verdict":"WRONG_ANSWER",
+                              "failedCheckIds":["unknown"]}]
+                            """.getBytes(StandardCharsets.UTF_8));
+                }
+                return super.getResource(location);
+            }
+        });
+
+        assertThatThrownBy(() -> catalog.loadVersion("004", 1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Fixture check IDs do not match the verdict or assertions");
     }
 
     @Test

@@ -9,6 +9,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -37,7 +38,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 
-import cn.shiinapple.promptpractice.judge.JudgeService;
 import cn.shiinapple.promptpractice.problem.ProblemCatalog;
 import tools.jackson.databind.JsonNode;
 
@@ -56,8 +56,6 @@ class PracticeIntegrationTest {
     PlatformTransactionManager transactionManager;
     @MockitoSpyBean
     ProblemCatalog catalog;
-    @Autowired
-    JudgeService judge;
 
     private final HttpClient client = HttpClient.newHttpClient();
     private String token;
@@ -73,13 +71,14 @@ class PracticeIntegrationTest {
     }
 
     @Test
-    void readsBothLocalesWithoutExposingRulesAndRetainsExactRunState() throws Exception {
+    void readsBothLocalesWithRulesAndRetainsExactRunState() throws Exception {
         var english = get("/api/problems/002?locale=en").body();
         var chinese = get("/api/problems/002").body();
         assertThat(english.path("title").stringValue()).isEqualTo("Requirements to Test Cases");
         assertThat(chinese.path("locale").stringValue()).isEqualTo("zh-CN");
         assertThat(english.at("/cases/0/variables")).isEqualTo(chinese.at("/cases/0/variables"));
-        assertThat(english.toString()).doesNotContain("assertions", "boundary-mapping", "schema");
+        assertRulesMatchPack(english, "002", 2);
+        assertRulesMatchPack(chinese, "002", 2);
         assertThat(get("/api/problems").body().at("/items/1/problemId").stringValue()).isEqualTo("002");
         assertThat(get("/api/problems").body()).isEqualTo(get("/api/problems?locale=zh-CN").body());
         String key = UUID.randomUUID().toString();
@@ -99,6 +98,13 @@ class PracticeIntegrationTest {
         var result = complete(id, raw);
         assertThat(result.status()).isEqualTo(200);
         assertThat(result.body().path("verdict").stringValue()).isEqualTo("PASSED");
+        assertThat(result.body().path("judgedBy").stringValue()).isEqualTo("client");
+        var hashes = PracticeRuns.JSON.readTree(Files.readString(Path.of("../content/problems/hashes.json")));
+        var persisted = jdbc.sql("SELECT judged_by, rules_hash, raw_output FROM runs WHERE id = ?")
+                .param(id).query().singleRow();
+        assertThat(persisted).containsEntry("judged_by", "client")
+                .containsEntry("rules_hash", hashes.at("/002/2").stringValue())
+                .containsEntry("raw_output", raw);
         assertThat(complete(id, raw).body()).isEqualTo(result.body());
         assertThat(complete(id, raw.strip()).status()).isEqualTo(409);
         var reloaded = get("/api/runs/" + id).body();
@@ -136,9 +142,10 @@ class PracticeIntegrationTest {
     }
 
     @Test
-    void listsPublishedProblemsAndGradesSample001UsingItsSystemSlot() throws Exception {
+    void listsPublishedProblemsAndStoresSample001ClientJudgements() throws Exception {
         var items = get("/api/problems?locale=en").body().path("items");
-        assertThat(items).hasSize(2);
+        assertThat(items).hasSize(3);
+        assertThat(items.get(2).path("problemId").stringValue()).isEqualTo("004");
         assertThat(items.get(0).path("problemId").stringValue()).isEqualTo("001");
         assertThat(items.get(0).path("title").stringValue()).isEqualTo("The Night Watcher of Moon Harbor");
         assertThat(items.get(0).path("difficulty").stringValue()).isEqualTo("beginner");
@@ -163,7 +170,16 @@ class PracticeIntegrationTest {
             assertThat(created.body().at("/messages/0/role").stringValue()).isEqualTo("system");
             assertThat(created.body().at("/messages/0/content").stringValue()).isEqualTo("你是艾琳。");
             assertThat(created.body().at("/messages/1/content")).isEqualTo(pack.cases().getFirst().variables().path("question"));
-            var result = complete(id(created), fixture.path("rawOutput").stringValue());
+            Object grade = switch (fixture.path("id").stringValue()) {
+                case "plain-text" -> judgement("FORMAT_ERROR", List.of(check("json", "FAIL")));
+                case "missing-reply" -> judgement("FORMAT_ERROR", List.of(check("json", "PASS"),
+                        Map.of("id", "schema", "status", "FAIL", "path", "/reply", "code", "REQUIRED")));
+                case "wrong-type", "blank-reply", "unknown-field" ->
+                        judgement("FORMAT_ERROR", List.of(check("json", "PASS"), check("schema", "FAIL")));
+                default -> passed();
+            };
+            var result = complete(id(created), fixture.path("rawOutput").stringValue(), grade);
+            assertThat(result.status()).isEqualTo(200);
             assertThat(result.body().path("verdict")).as(fixture.path("id").stringValue())
                     .isEqualTo(fixture.path("verdict"));
             if ("missing-reply".equals(fixture.path("id").stringValue())) {
@@ -193,16 +209,17 @@ class PracticeIntegrationTest {
     }
 
     @Test
-    void createsAndGradesTheRequestedCaseAndKeepsItsSnapshot() throws Exception {
+    void createsTheRequestedCaseAndStoresItsClientJudgement() throws Exception {
         var published = get("/api/problems/002").body();
         assertThat(published.path("version").intValue()).isEqualTo(2);
         assertThat(published.path("cases")).extracting(item -> item.path("caseId").stringValue())
                 .containsExactly("case-1", "case-2");
-        assertThat(published.toString()).doesNotContain("assertions", "fixtures", "boundary-mapping");
+        assertRulesMatchPack(published, "002", 2);
         var historical = get("/api/problems/002?version=1").body();
         assertThat(historical.path("version").intValue()).isEqualTo(1);
         assertThat(historical.path("publishedVersion").intValue()).isEqualTo(2);
         assertThat(historical.path("cases")).hasSize(1);
+        assertRulesMatchPack(historical, "002", 1);
 
         var intent = new java.util.HashMap<>(createBody("{{requirement}}"));
         intent.put("caseId", "case-2");
@@ -223,7 +240,8 @@ class PracticeIntegrationTest {
         String firstAnswer = pack.findCase("case-1").fixtures().get(0).path("rawOutput").stringValue();
         String secondAnswer = pack.findCase("case-2").fixtures().get(0).path("rawOutput").stringValue();
         assertThat(complete(id(firstCase), firstAnswer).body().path("verdict").stringValue()).isEqualTo("PASSED");
-        var wrongCase = complete(id(created), firstAnswer).body();
+        var wrongCase = complete(id(created), firstAnswer, judgement("WRONG_ANSWER",
+                List.of(check("json", "PASS"), check("schema", "PASS"), check("boundary-mapping", "FAIL")))).body();
         assertThat(wrongCase.path("verdict").stringValue()).isEqualTo("WRONG_ANSWER");
         assertThat(wrongCase.path("caseId").stringValue()).isEqualTo("case-2");
         assertThat(wrongCase.path("checks")).anySatisfy(check -> {
@@ -312,6 +330,145 @@ class PracticeIntegrationTest {
     }
 
     @Test
+    void exposesTextOutputModeAndAssertionsWithoutJudge() throws Exception {
+        var response = get("/api/problems/004?version=1");
+        assertThat(response.status()).isEqualTo(200);
+        var detail = response.body();
+        assertThat(detail.path("outputMode").stringValue()).isEqualTo("text");
+        assertThat(detail.has("judge")).isFalse();
+        var source = PracticeRuns.JSON.readTree(Files.readString(
+                Path.of("../content/problems/004/v1/cases/case-1.json")));
+        assertThat(detail.at("/cases/0/assertions")).isEqualTo(source.path("assertions"));
+    }
+
+    @Test
+    void storesTextPassAndWrongAnswerWithOriginalOutput() throws Exception {
+        var textCase = catalog.loadVersion("004", 1).findCase("case-1");
+        for (JsonNode fixture : textCase.fixtures()) {
+            var failed = fixture.path("failedCheckIds");
+            var checks = new java.util.ArrayList<Map<String, String>>();
+            for (JsonNode assertion : textCase.assertions()) {
+                String id = assertion.path("id").stringValue();
+                boolean failedCheck = failed.valueStream().anyMatch(node -> id.equals(node.stringValue()));
+                checks.add(check(id, failedCheck ? "FAIL" : "PASS"));
+            }
+            String raw = fixture.path("rawOutput").stringValue();
+            String verdict = fixture.path("verdict").stringValue();
+            String runId = createTextRun();
+            var result = complete(runId, raw, judgement(verdict, checks));
+            assertThat(result.status()).as("%s", fixture.path("id")).isEqualTo(200);
+            assertThat(result.body().path("verdict").stringValue()).isEqualTo(verdict);
+            assertThat(result.body().path("rawOutput").stringValue()).isEqualTo(raw);
+            assertThat(result.body().path("checks")).isEqualTo(PracticeRuns.JSON.valueToTree(checks));
+            assertThat(result.body().path("judgedBy").stringValue()).isEqualTo("client");
+            assertThat(jdbc.sql("SELECT raw_output, verdict FROM runs WHERE id = ?").param(runId).query().singleRow())
+                    .containsEntry("raw_output", raw).containsEntry("verdict", verdict);
+        }
+    }
+
+    @Test
+    void rejectsInvalidTextJudgementsWithoutChangingAnyRunColumn() throws Exception {
+        String id = createTextRun();
+        var pending = jdbc.sql("SELECT * FROM runs WHERE id = ?").param(id).query().singleRow();
+        String raw = "示例。";
+        var legacy = post("/api/runs/" + id + "/result", Map.of("status", "COMPLETED", "rawOutput", raw), null, token);
+        assertThat(legacy.status()).isEqualTo(422);
+        assertThat(legacy.body().path("code").stringValue()).isEqualTo("INVALID_RESULT");
+        assertThat(jdbc.sql("SELECT * FROM runs WHERE id = ?").param(id).query().singleRow()).isEqualTo(pending);
+
+        var invalidGrades = List.of(
+                judgement("FORMAT_ERROR", List.of(check("one-sentence", "FAIL"))),
+                judgement("FORMAT_ERROR", List.of(check("json", "FAIL"))),
+                judgement("PASSED", List.of(check("json", "PASS"), check("one-sentence", "PASS"))),
+                judgement("PASSED", List.of(check("schema", "PASS"), check("max-40-chars", "PASS"))),
+                judgement("PASSED", List.of(check("one-sentence", "FAIL"))),
+                judgement("PASSED", List.of(check("unknown", "PASS"))),
+                judgement("WRONG_ANSWER", List.of(check("max-40-chars", "PASS"))),
+                judgement("WRONG_ANSWER", List.of()));
+        for (var invalid : invalidGrades) {
+            var rejected = complete(id, raw, invalid);
+            assertThat(rejected.status()).as("%s", invalid).isEqualTo(422);
+            assertThat(rejected.body().path("code").stringValue()).isEqualTo("INVALID_RESULT");
+            assertThat(jdbc.sql("SELECT * FROM runs WHERE id = ?").param(id).query().singleRow()).isEqualTo(pending);
+        }
+    }
+
+    @Test
+    void rejectsInvalidClientJudgementsWithoutChangingAnyRunColumn() throws Exception {
+        var run = create(UUID.randomUUID().toString(), "{{requirement}}");
+        String id = id(run);
+        var pending = jdbc.sql("SELECT * FROM runs WHERE id = ?").param(id).query().singleRow();
+        String path = "/api/runs/" + id + "/result";
+        var legacy = post(path, Map.of("status", "COMPLETED", "rawOutput", "{}"), null, token);
+        assertThat(legacy.status()).isEqualTo(422);
+        assertThat(legacy.body().path("code").stringValue()).isEqualTo("INVALID_RESULT");
+        assertThat(jdbc.sql("SELECT * FROM runs WHERE id = ?").param(id).query().singleRow()).isEqualTo(pending);
+        var invalidGrades = List.of(
+                judgement("UNKNOWN", List.of(check("json", "PASS"))),
+                judgement("PASSED", java.util.Collections.nCopies(65, check("json", "PASS"))),
+                judgement("PASSED", List.of(check("unknown", "PASS"))),
+                judgement("PASSED", List.of(check("schema", "SKIP"))),
+                judgement("PASSED", List.of(check("schema", "FAIL"))),
+                judgement("FORMAT_ERROR", List.of(check("boundary-mapping", "FAIL"))),
+                judgement("WRONG_ANSWER", List.of(check("json", "PASS"), check("boundary-mapping", "FAIL"))),
+                judgement("WRONG_ANSWER", List.of(check("json", "PASS"), check("schema", "PASS"))),
+                judgement("WRONG_ANSWER", List.of(check("json", "PASS"), check("schema", "FAIL"),
+                        check("boundary-mapping", "FAIL"))),
+                judgement("PASSED", List.of(Map.of("id", "json", "status", "PASS", "extra", true))),
+                Map.of("verdict", "PASSED", "checks", Map.of()),
+                Map.of("verdict", "PASSED", "checks", List.of(), "extra", true));
+        for (var invalid : invalidGrades) {
+            var rejected = complete(id, "{}", invalid);
+            assertThat(rejected.status()).as("%s", invalid).isEqualTo(422);
+            assertThat(rejected.body().path("code").stringValue()).isEqualTo("INVALID_RESULT");
+            assertThat(jdbc.sql("SELECT * FROM runs WHERE id = ?").param(id).query().singleRow()).isEqualTo(pending);
+        }
+    }
+
+    @Test
+    void storesTheRunsPinnedHashAfterPublicationAdvances() throws Exception {
+        var previous = catalog.loadVersion("002", 1);
+        var current = catalog.loadPublished("002");
+        doReturn(previous).when(catalog).loadPublished("002");
+        var intent = new java.util.HashMap<>(createBody("{{requirement}}"));
+        intent.put("version", 1);
+        var oldRun = post("/api/runs", intent, UUID.randomUUID().toString(), token);
+        assertThat(oldRun.status()).isEqualTo(201);
+        doReturn(current).when(catalog).loadPublished("002");
+
+        String id = id(oldRun);
+        var accepted = complete(id, "{}", passed());
+        assertThat(accepted.status()).isEqualTo(200);
+        assertThat(accepted.body().path("version").intValue()).isEqualTo(1);
+        var hashes = PracticeRuns.JSON.readTree(Files.readString(Path.of("../content/problems/hashes.json")));
+        assertThat(jdbc.sql("SELECT rules_hash FROM runs WHERE id = ?").param(id).query(String.class).single())
+                .isEqualTo(hashes.at("/002/1").stringValue())
+                .isNotEqualTo(hashes.at("/002/2").stringValue());
+    }
+
+    @Test
+    void storesClientChecksAndOpaqueOutputAndUsesJudgementForIdempotency() throws Exception {
+        String id = id(create(UUID.randomUUID().toString(), "{{requirement}}"));
+        String prefix = " \r\n原始正文\t";
+        String raw = prefix + " ".repeat(256 * 1024 - prefix.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+        String checks = """
+                [{"id":"json","status":"PASS","path":"","code":"","expected":{},"actual":{"a":1,"b":2}}]
+                """;
+        var accepted = complete(id, raw, Map.of("verdict", "PASSED", "checks", PracticeRuns.JSON.readTree(checks)));
+        assertThat(accepted.status()).isEqualTo(200);
+        assertThat(accepted.body().path("checks")).isEqualTo(PracticeRuns.JSON.readTree(checks));
+        assertThat(accepted.body().path("rawOutput").stringValue()).isEqualTo(raw);
+        String reordered = """
+                [{"status":"PASS","actual":{"b":2,"a":1},"expected":{},"code":"","path":"","id":"json"}]
+                """;
+        assertThat(complete(id, raw, Map.of("verdict", "PASSED", "checks", PracticeRuns.JSON.readTree(reordered))))
+                .isEqualTo(accepted);
+        assertThat(complete(id, raw, judgement("FORMAT_ERROR", List.of(check("json", "FAIL")))).status())
+                .isEqualTo(409);
+        assertThat(get("/api/runs/" + id).body()).isEqualTo(accepted.body());
+    }
+
+    @Test
     void validatesSlotNamesAgainstThePackAfterCheckingIdempotency() throws Exception {
         String key = UUID.randomUUID().toString();
         var template = "{{requirement}}";
@@ -351,10 +508,10 @@ class PracticeIntegrationTest {
         String canceled = id(create(UUID.randomUUID().toString(), "{{requirement}}"));
         assertThat(post("/api/runs/" + canceled + "/result", Map.of("status", "CANCELED"), null, token)
                 .body().path("status").stringValue()).isEqualTo("CANCELED");
-        var other = new PracticeRuns(jdbc, transactionManager, catalog, judge, "another-fixture", Clock.systemUTC());
+        var other = new PracticeRuns(jdbc, transactionManager, catalog, "another-fixture", Clock.systemUTC());
         other.run(null);
         assertThatThrownBy(() -> other.get(id)).isInstanceOf(PracticeError.class).hasMessage("RESOURCE_NOT_FOUND");
-        assertThatThrownBy(() -> other.submit(id, new PracticeRuns.Submission("CANCELED", null, null, Map.of())))
+        assertThatThrownBy(() -> other.submit(id, new PracticeRuns.Submission("CANCELED", null, null, Map.of(), null)))
                 .isInstanceOf(PracticeError.class).hasMessage("RESOURCE_NOT_FOUND");
     }
 
@@ -384,7 +541,7 @@ class PracticeIntegrationTest {
     @Test
     void rechecksExpiryAfterWaitingForSqliteWriteReservation() throws Exception {
         var clock = new ManualClock();
-        var service = new PracticeRuns(jdbc, transactionManager, catalog, judge, "expiry-fixture", clock);
+        var service = new PracticeRuns(jdbc, transactionManager, catalog, "expiry-fixture", clock);
         service.run(null);
         String key = UUID.randomUUID().toString();
         var intent = new PracticeRuns.Create("002", 2, "case-1", "D0", Map.of("user", "{{requirement}}"));
@@ -392,7 +549,8 @@ class PracticeIntegrationTest {
         long expires = Instant.parse(created.expiresAt()).toEpochMilli();
         clock.now.set(expires - 100);
         clock.watch = true;
-        var submit = new PracticeRuns.Submission("COMPLETED", "{}", null, Map.of());
+        var submit = new PracticeRuns.Submission("COMPLETED", "{}", null, Map.of(),
+                ClientJudgement.read(PracticeRuns.JSON.valueToTree(passed())));
         try (var connection = data.getConnection(); var statement = connection.createStatement();
                 var threads = Executors.newSingleThreadExecutor()) {
             statement.execute("BEGIN IMMEDIATE");
@@ -428,11 +586,48 @@ class PracticeIntegrationTest {
     }
 
     private Response complete(String id, String raw) throws Exception {
-        return post("/api/runs/" + id + "/result", Map.of("status", "COMPLETED", "rawOutput", raw), null, token);
+        return complete(id, raw, passed());
+    }
+
+    private Response complete(String id, String raw, Object grade) throws Exception {
+        return post("/api/runs/" + id + "/result",
+                Map.of("status", "COMPLETED", "rawOutput", raw, "judgement", grade), null, token);
+    }
+
+    private static Map<String, Object> passed() {
+        return judgement("PASSED", List.of(check("json", "PASS"), check("schema", "PASS")));
+    }
+
+    private static Map<String, Object> judgement(String verdict, List<?> checks) {
+        return Map.of("verdict", verdict, "checks", checks);
+    }
+
+    private static Map<String, String> check(String id, String status) {
+        return Map.of("id", id, "status", status);
+    }
+
+    private static void assertRulesMatchPack(JsonNode detail, String id, int version) throws Exception {
+        assertThat(detail.path("outputMode").stringValue()).isEqualTo("json");
+        Path pack = Path.of("../content/problems", id, "v" + version);
+        assertThat(detail.at("/judge/schema"))
+                .isEqualTo(PracticeRuns.JSON.readTree(Files.readString(pack.resolve("schema.json"))));
+        for (var item : detail.path("cases")) {
+            String caseId = item.path("caseId").stringValue();
+            var source = PracticeRuns.JSON.readTree(Files.readString(pack.resolve("cases/" + caseId + ".json")));
+            assertThat(item.path("assertions")).isEqualTo(source.path("assertions"));
+            assertThat(item.has("fixtures")).isFalse();
+        }
     }
 
     private Response create(String key, String prompt) throws Exception {
         return post("/api/runs", createBody(prompt), key, token);
+    }
+
+    private String createTextRun() throws Exception {
+        var response = post("/api/runs", Map.of("problemId", "004", "version", 1, "caseId", "case-1", "mode", "D0",
+                "slots", Map.of("system", "你是一个助手。"), "requestParams", Map.of()), UUID.randomUUID().toString(), token);
+        assertThat(response.status()).isEqualTo(201);
+        return id(response);
     }
 
     private static Map<String, Object> createBody(String prompt) {

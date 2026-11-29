@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -23,7 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 import cn.shiinapple.promptpractice.PromptPracticeApplication;
-import cn.shiinapple.promptpractice.judge.JudgeService;
 import cn.shiinapple.promptpractice.maintenance.RunMaintenance;
 import cn.shiinapple.promptpractice.ops.Operations;
 import com.sun.net.httpserver.HttpServer;
@@ -45,13 +45,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @DirtiesContext
@@ -72,7 +69,6 @@ class M4IntegrationTest {
     @Autowired Sessions sessions;
     @Autowired JdbcClient jdbc;
     @Autowired DataSource database;
-    @MockitoSpyBean JudgeService judge;
     @Autowired ObjectMapper json;
 
     @Test
@@ -333,7 +329,7 @@ class M4IntegrationTest {
         assertEquals(404, get("/api/runs/" + run, b).status);
         assertEquals(404, write("POST", "/api/runs/" + run + "/result", b, Map.of("status", "CANCELED")).status);
         assertEquals(200, complete(a, run).status);
-        clearInvocations(judge);
+        var storedRun = jdbc.sql("SELECT * FROM runs WHERE id = ?").param(run).query().singleRow();
         var archived = write("POST", "/api/submissions", a, Map.of("runId", run));
         assertEquals(201, archived.status);
         var retry = write("POST", "/api/submissions", a, Map.of("runId", run));
@@ -349,7 +345,7 @@ class M4IntegrationTest {
         assertEquals(204, write("DELETE", "/api/submissions/" + id, a, null).status);
         assertEquals(0, get("/api/submissions", a).body.path("items").size());
         assertEquals("{}", get("/api/runs/" + run, a).body.path("rawOutput").asText());
-        verifyNoInteractions(judge);
+        assertEquals(storedRun, jdbc.sql("SELECT * FROM runs WHERE id = ?").param(run).query().singleRow());
     }
 
     @Test
@@ -583,7 +579,7 @@ class M4IntegrationTest {
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, response.statusCode());
             assertEquals(200, write("POST", "/api/runs/" + run + "/result", session,
-                    Map.of("status", "COMPLETED", "rawOutput", response.body())).status);
+                    completedResult(response.body())).status);
             int beforeArchive = calls.get();
             assertEquals(1, beforeArchive);
             assertEquals(201, write("POST", "/api/submissions", session, Map.of("runId", run)).status);
@@ -663,7 +659,13 @@ class M4IntegrationTest {
     }
 
     private Reply complete(Session session, String runId) throws Exception {
-        return write("POST", "/api/runs/" + runId + "/result", session, Map.of("status", "COMPLETED", "rawOutput", "{}"));
+        return write("POST", "/api/runs/" + runId + "/result", session, completedResult("{}"));
+    }
+
+    private static Map<String, Object> completedResult(String raw) {
+        return Map.of("status", "COMPLETED", "rawOutput", raw, "judgement",
+                Map.of("verdict", "FORMAT_ERROR", "checks", List.of(
+                        Map.of("id", "json", "status", "PASS"), Map.of("id", "schema", "status", "FAIL"))));
     }
 
     private Session login(User user) throws Exception {

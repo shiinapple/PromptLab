@@ -2,6 +2,7 @@ import { parseBody } from './body'
 import type { Message, MessagePlan } from './messages'
 import { editableSlot } from './slot'
 import { apiErrorMessage, networkErrorMessage } from '../i18n/errors.ts'
+import type { Assertion, SchemaNode } from '../judge/judge.ts'
 
 export type Grading = 'STRUCTURE_ONLY' | 'RULES'
 export type ProblemSummary = {
@@ -19,7 +20,10 @@ export type Problem = MessagePlan & {
   title: string
   description: string
   defaultSlots: Record<string, string>
-  cases: { caseId: string; inputLocale: string; grading: Grading; variables: Record<string, string> }[]
+  /** 缺省为 json；text 题没有 schema。 */
+  outputMode?: 'json' | 'text'
+  judge?: { schema: SchemaNode }
+  cases: { caseId: string; inputLocale: string; grading: Grading; variables: Record<string, string>; assertions: Assertion[] }[]
 }
 
 export type Check = { id: string; path: string; status: 'PASS' | 'FAIL'; code: string; expected: unknown; actual: unknown }
@@ -130,7 +134,7 @@ export function createRun(problem: Problem, caseId: string, text: string, mode: 
   return post<Run>('/api/runs', { problemId, version, caseId, mode, slots, requestParams: {} }, key)
 }
 
-export type RunResult = { status: 'COMPLETED'; rawOutput: string; reported?: DirectReport }
+export type RunResult = { status: 'COMPLETED'; rawOutput: string; judgement: { verdict: 'PASSED' | 'FORMAT_ERROR' | 'WRONG_ANSWER'; checks: Check[] }; reported?: DirectReport }
   | { status: 'FAILED'; failureCode: RunFailure }
   | { status: 'CANCELED' }
 

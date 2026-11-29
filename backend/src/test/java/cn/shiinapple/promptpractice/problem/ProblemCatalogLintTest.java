@@ -20,8 +20,6 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import cn.shiinapple.promptpractice.judge.JudgeService;
-
 class ProblemCatalogLintTest {
     private static final Path SOURCE = Path.of("../content/problems");
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -30,7 +28,6 @@ class ProblemCatalogLintTest {
             .build();
     private final ResourceLoader resources = new DefaultResourceLoader();
     private final ProblemCatalog catalog = new ProblemCatalog(resources);
-    private final JudgeService judge = new JudgeService();
 
     @Test
     void locksAllVersionDirectoriesAndChecksTheirFixtures() throws Exception {
@@ -49,7 +46,8 @@ class ProblemCatalogLintTest {
                         .map(SOURCE.resolve(version)::relativize)
                         .map(path -> path.toString().replace(File.separatorChar, '/'))
                         .toList();
-                var expectedFiles = new ArrayList<>(List.of("problem.json", "schema.json", "i18n/zh-CN.json", "i18n/en.json"));
+                var expectedFiles = new ArrayList<>(List.of("problem.json", "i18n/zh-CN.json", "i18n/en.json"));
+                if ("json".equals(pack.outputMode())) expectedFiles.add("schema.json");
                 for (var item : pack.cases()) {
                     expectedFiles.add("cases/" + item.caseId() + ".json");
                     expectedFiles.add("fixtures/" + item.caseId() + ".json");
@@ -101,16 +99,9 @@ class ProblemCatalogLintTest {
         boolean failed = false;
         for (var item : pack.cases()) {
             for (JsonNode fixture : item.fixtures()) {
-                String label = version + "/" + item.caseId() + "/" + fixture.path("id").stringValue();
-                var grade = judge.judge(fixture.path("rawOutput").stringValue(), pack.schema(), item.assertions());
-                assertThat(grade.verdict()).as("%s verdict", label).isEqualTo(fixture.path("verdict").stringValue());
-                List<String> failures = "WRONG_ANSWER".equals(grade.verdict()) ? grade.checks().stream()
-                        .filter(check -> "FAIL".equals(check.status())).map(JudgeService.Check::id).toList()
-                        : List.of();
-                assertThat(failures).as("%s failed check IDs", label).containsExactlyInAnyOrderElementsOf(
-                        fixture.path("failedCheckIds").valueStream().map(JsonNode::stringValue).toList());
-                passed |= "PASSED".equals(grade.verdict());
-                failed |= !"PASSED".equals(grade.verdict());
+                // Fixture verdicts and failing check IDs are exercised by the browser judge tests.
+                passed |= "PASSED".equals(fixture.path("verdict").stringValue());
+                failed |= !"PASSED".equals(fixture.path("verdict").stringValue());
             }
         }
         assertThat(passed && failed).as("%s must have a passing and a failing fixture", version).isTrue();

@@ -4,6 +4,8 @@
 
 ## 5.1 统一判题契约
 
+状态：所有者 2026-11-29 决定所有题目在前端判定，服务端不再作为判题方（见 [DECISIONS](../DECISIONS.md) 决策变更记录）。本节以下的服务端判题描述是改动前的契约，尚未改写；改写与后端实施待确认，实施前仍以本节为准。
+
 所有题目必须能以明确 JSON 契约判题。不要求 JSON 文本的缩进、字段顺序、Unicode 转义写法相同，但必须整段是一个合法 JSON 值（每道样题根类型为 object）。允许标准 JSON 首尾空白；拒绝 Markdown 围栏、解释前缀/后缀、多段 JSON、尾随逗号、注释、非标准数值和重复对象键。不要用正则从一段回答中提取第一个 `{...}`，不要自动 trim 掉非 JSON 内容或修复语法。先由适配器提取最终 assistant 正文，不把上游响应外壳本身当作答案。浏览器只在正常结束后提交正文判题。手动粘贴由用户声明正文完整，记录 D0 来源。
 
 ```mermaid
@@ -50,7 +52,7 @@ M1 先固定样题 002 所需的数组长度覆盖、键唯一和预期映射比
 
 状态：所有者于 2026-11-29 选择“改契约”。本节先定义契约，实施前不改后端；已有 001、002 行为不变。
 
-**动机**：新手教程第 1 课要判断“一句话、不超过 40 字”。这类规则不依赖 JSON 结构，现有严格 JSON 判题无法表达。
+**动机**：新手教程第 1 课要判断“一句话、不超过 40 字”。判题位置已按 2026-11-29 决定改为前端，本节的断言由前端执行，后端只负责声明、下发和校验 id。题号为 004（003 已属于票据题，见 [PROBLEMS](PROBLEMS.md#54-样题-003票据字段提取--receipt-field-extraction)）。这类规则不依赖 JSON 结构，现有严格 JSON 判题无法表达。
 
 **题目声明**：题目版本新增可选字段 `outputMode`，取值 `json`（缺省，现有行为）或 `text`。`text` 题不做 JSON 解析，不要求 Schema；原始正文按原样保存、展示和判题。
 
@@ -69,12 +71,12 @@ M1 先固定样题 002 所需的数组长度覆盖、键唯一和预期映射比
 **测试要求**
 - 每个断言的边界：`sentenceCount` 的 0、1、2 段和末尾标点；`maxChars` 恰为 40 与 41 字；`containsAll` 的大小写开关。
 - 001、002 既有测试不变。
-- 题目 003 的公开用例 `case-1` 和 mock 正文一条通过、一条不通过。
+- 题目 004 的公开用例 `case-1` 的 fixtures 与前端判题一致（已由 `frontend/test/judge.test.mjs` 覆盖）。
 
 **需要同步的文档**：[API](API.md) 的题目详情增加可选 `outputMode`（缺省 `json`，既有响应字段不变）；[PROBLEMS](PROBLEMS.md) 增加 003 的题目规格；[DECISIONS](../DECISIONS.md) 登记本次契约变更。
 
 **交付顺序**
-1. 后端（Codex）：实现 `outputMode` 解析与三个断言，补测试，更新 API.md 与 PROBLEMS.md 的实际字段。
-2. 题包（Codex，经评审）：`content/problems/003/v1/`，`outputMode: "text"`，一个公开用例。
+1. 后端（Codex）：不实现文本断言（已由前端执行）。只做三件事：接受并下发 `outputMode`；`text` 题不要求也不下发 `schema`；结果校验时对 `text` 题不要求 `json`、`schema` 检查项，verdict 与 checks 一致即可（PASSED 要求全部通过，WRONG_ANSWER 要求至少一条断言失败，不接受 FORMAT_ERROR）。补测试，更新 API.md。
+2. 题包（Codex，经评审）：`content/problems/004/v1/`，`outputMode: "text"`，一个公开用例，并登记到 releases.json 与 hashes.json。
 3. 前端（Claude）：`text` 题只显示原文并隐藏 JSON 视图；课程页接入 003；移植第 0 课与课程目录。
 4. 构建、测试、上传 lab，并记录命令与结果到 `docs/personal/reports/`。

@@ -1,6 +1,7 @@
 import { onMounted, onUnmounted, ref, shallowRef, type Ref } from 'vue'
 import { ApiError, errorMessage, readRun, submitResult, type Run, type RunResult } from './api'
 import { makeRequest } from './d0'
+import { judgeRun, rulesFor } from './rules'
 import type { FeedbackMessage } from './useFeedback'
 import type { ConnectionStore, ConnectionProfile } from '../model/connection'
 import { ModelError, type DirectTransport } from '../model/direct'
@@ -27,6 +28,14 @@ export function useDirectRun(run: Ref<Run | undefined>, error: Ref<FeedbackMessa
   }
 
   async function start(frozen: Run, profile: ConnectionProfile) {
+    // 先取题包规则：规则取不到就不发请求，避免浪费一次模型调用。
+    let rules: Awaited<ReturnType<typeof rulesFor>>
+    try {
+      rules = await rulesFor(frozen.problemId, frozen.version)
+    } catch (err) {
+      error.value = () => errorMessage(err)
+      return
+    }
     request.value = makeRequest(frozen.messages, profile.model, profile.stream)
     const abort = new AbortController()
     controller = abort
@@ -48,6 +57,7 @@ export function useDirectRun(run: Ref<Run | undefined>, error: Ref<FeedbackMessa
       result = {
         status: 'COMPLETED',
         rawOutput: response,
+        judgement: judgeRun(rules, frozen.caseId, response),
         reported: { modelId: profile.model, finishReason: 'stop', durationMs: Math.round(performance.now() - started) },
       }
     } catch (err) {

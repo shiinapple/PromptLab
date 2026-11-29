@@ -28,7 +28,8 @@ public class ProblemCatalog {
     private static final String SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema";
     private static final Set<String> LOCALES = Set.of("zh-CN", "en");
     private static final Set<String> MESSAGE_ROLES = Set.of("system", "user", "assistant");
-    private static final Set<String> ASSERTIONS = Set.of("arraySize", "uniqueBy", "mapEquals");
+    private static final Set<String> JSON_ASSERTIONS = Set.of("arraySize", "uniqueBy", "mapEquals");
+    private static final Set<String> TEXT_ASSERTIONS = Set.of("sentenceCount", "maxChars", "containsAll");
     private static final Set<String> VERDICTS = Set.of("PASSED", "FORMAT_ERROR", "WRONG_ANSWER");
     private static final Pattern VARIABLE = Pattern.compile("\\{\\{([a-zA-Z][a-zA-Z0-9_]*)}}");
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -121,16 +122,24 @@ public class ProblemCatalog {
                         && problem.path("version").isIntegralNumber()
                         && problem.path("version").canConvertToInt() && version == problem.path("version").intValue(),
                 base + "problem.json ID or version does not match the release");
+        String outputMode = problem.has("outputMode") ? problem.path("outputMode").stringValue("") : "json";
+        require("json".equals(outputMode) || "text".equals(outputMode),
+                base + "problem.json Invalid outputMode");
+        boolean textOutput = "text".equals(outputMode);
 
         Map<String, JsonNode> translations = Map.of(
                 "zh-CN", read(base + "i18n/zh-CN.json", files),
                 "en", read(base + "i18n/en.json", files));
         Set<String> requiredVariables = validateTemplates(base, problem, translations);
-        JsonNode schema = read(base + "schema.json", files);
-        require(SCHEMA_DRAFT.equals(schema.path("$schema").stringValue(null))
-                        && "object".equals(schema.path("type").stringValue(null)),
-                base + "schema.json requires a 2020-12 object schema");
-        validateSchema(schema, base + "schema.json", true);
+        JsonNode schema = null;
+        if (!textOutput) {
+            String path = base + "schema.json";
+            schema = read(path, files);
+            require(SCHEMA_DRAFT.equals(schema.path("$schema").stringValue(null))
+                            && "object".equals(schema.path("type").stringValue(null)),
+                    path + " requires a 2020-12 object schema");
+            validateSchema(schema, path, true);
+        }
 
         JsonNode caseIds = problem.path("caseIds");
         require(caseIds.isArray() && !caseIds.isEmpty(), base + "Expected at least one public case");
@@ -147,10 +156,11 @@ public class ProblemCatalog {
                     path + " Invalid public case ID or input locale");
             validateCaseVariables(path, definition.path("variables"), requiredVariables);
             JsonNode fixtures = read(base + "fixtures/" + caseId + ".json", files);
-            validateExpectations(path + " ", definition.path("assertions"), fixtures);
+            validateExpectations(path + " ", definition.path("assertions"), fixtures, textOutput);
             cases.add(new ProblemCase(caseId, definition, fixtures));
         }
-        return new ProblemPack(problemId, version, digest(files), problem, translations, schema, List.copyOf(cases));
+        return new ProblemPack(problemId, version, digest(files), problem, translations, outputMode, schema,
+                List.copyOf(cases));
     }
 
     private static Set<String> validateTemplates(String base, JsonNode problem, Map<String, JsonNode> translations) {
@@ -225,7 +235,7 @@ public class ProblemCatalog {
         return variables;
     }
 
-    // Validate the supported schema subset before passing it to the judge.
+    // Validate the supported schema subset before exposing the rules.
     private static void validateSchema(JsonNode schema, String path, boolean root) {
         require(schema.isObject(), path + " must be a schema object");
         Set<String> keys = new HashSet<>(schema.propertyNames());
@@ -265,23 +275,26 @@ public class ProblemCatalog {
         }
     }
 
-    private static void validateExpectations(String base, JsonNode assertions, JsonNode fixtures) {
+    private static void validateExpectations(String base, JsonNode assertions, JsonNode fixtures, boolean textOutput) {
         require(assertions.isArray(), base + "Missing case assertions");
+        Set<String> allowedOperations = textOutput ? TEXT_ASSERTIONS : JSON_ASSERTIONS;
         Set<String> assertionIds = new HashSet<>();
         for (JsonNode assertion : assertions) {
-            require(nonBlank(assertion.path("id")) && assertionIds.add(assertion.path("id").stringValue())
-                            && ASSERTIONS.contains(assertion.path("op").stringValue("")),
+            String id = assertion.path("id").stringValue("");
+            require(!id.isBlank() && (!textOutput || !("json".equals(id) || "schema".equals(id)))
+                            && assertionIds.add(id) && allowedOperations.contains(assertion.path("op").stringValue("")),
                     base + "Invalid case assertion ID or operation");
         }
         require(fixtures.isArray() && !fixtures.isEmpty(), base + "Missing fixtures");
         Set<String> fixtureIds = new HashSet<>();
         for (JsonNode fixture : fixtures) {
+            String verdict = fixture.path("verdict").stringValue("");
             require(nonBlank(fixture.path("id")) && fixtureIds.add(fixture.path("id").stringValue())
                             && fixture.path("rawOutput").isString()
-                            && VERDICTS.contains(fixture.path("verdict").stringValue("")),
+                            && VERDICTS.contains(verdict) && (!textOutput || !"FORMAT_ERROR".equals(verdict)),
                     base + "Invalid fixture ID, raw output or verdict");
             Set<String> failures = strings(fixture.path("failedCheckIds"), base + "Invalid fixture check IDs");
-            boolean wrongAnswer = "WRONG_ANSWER".equals(fixture.path("verdict").stringValue());
+            boolean wrongAnswer = "WRONG_ANSWER".equals(verdict);
             require(assertionIds.containsAll(failures) && wrongAnswer == !failures.isEmpty(),
                     base + "Fixture check IDs do not match the verdict or assertions");
         }
@@ -349,7 +362,8 @@ public class ProblemCatalog {
     }
 
     public record ProblemPack(String problemId, int version, String contentHash, JsonNode problem,
-                              Map<String, JsonNode> translations, JsonNode schema, List<ProblemCase> cases) {
+                              Map<String, JsonNode> translations, String outputMode, JsonNode schema,
+                              List<ProblemCase> cases) {
         public ProblemCase findCase(String caseId) {
             return cases.stream().filter(item -> item.caseId().equals(caseId)).findFirst().orElse(null);
         }

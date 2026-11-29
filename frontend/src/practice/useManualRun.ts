@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { ApiError, readRun, submitResult, type Run } from './api'
 import { checkOutput } from './d0'
+import { judgeRun, rulesFor } from './rules'
 import type { Feedback } from './useFeedback'
 
 /** 手动运行（D0）：网页只保存一个文字框的内容（带 runId 的 JSON 数组）；提交时按 runId 拆分并逐条判题（D21）。 */
@@ -18,7 +19,8 @@ export function useManualRun(feedback: Feedback, guardKey: (text: string) => voi
       try {
         const output = checkOutput(outputs.get(pending.runId) ?? '')
         guardKey(output)
-        const saved = await submitResult(pending.runId, { status: 'COMPLETED', rawOutput: output })
+        const judgement = judgeRun(await rulesFor(pending.problemId, pending.version), pending.caseId, output)
+        const saved = await submitResult(pending.runId, { status: 'COMPLETED', rawOutput: output, judgement })
         onSaved(saved)
       } catch (err) {
         if (err instanceof ApiError && (err.code === 'RUN_EXPIRED' || err.code === 'RESULT_CONFLICT')) {
