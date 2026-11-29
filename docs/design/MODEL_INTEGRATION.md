@@ -19,6 +19,8 @@ Vue 参考 Open WebUI Direct Connections，用 Fetch、AbortController 和成熟
 
 轻量 ModelTransport 封装测试连接、查询列表、普通请求与流式请求。首版仅 DirectTransport，D0 独立完成导出和导入，两者输出统一的运行结果（runId、来源、状态、可选原始正文和结束原因、安全故障代码、时间与模型 ID）。后续可添加 ProxyTransport。题目加载、快照、消息拼装和结果展示复用，共用后端判题，暂不引入插件系统。
 
+按 Q15，用户主动取消时提示“不保证上游停止计费”。浏览器中止读取后，平台只记录 `CANCELED`，不保存残缺正文，也不判题。该状态只证明平台记录了取消。
+
 ### 跨源与本地网络
 
 - 目标接口必须允许真实网站 Origin，通常含协议、域名和端口。Authorization 与 application/json 通常触发 OPTIONS 预检，需要检查允许的方法、请求头、预检和实际响应。网站自身的前端或 Nginx 配置无法替目标放行 CORS。

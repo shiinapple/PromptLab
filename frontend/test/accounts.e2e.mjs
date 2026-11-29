@@ -21,6 +21,7 @@ let socket
 const ACCOUNTS = {
   alice: { email: 'alice.m4@example.test', password: 'alice-m4-password-1' },
   bob: { email: 'bob.m4@example.test', password: 'bob-m4-password-22' },
+  carol: { email: 'carol.m6@example.test', password: 'carol-m6-password-33' },
 }
 
 function start(command, args, options = {}) {
@@ -75,6 +76,7 @@ try {
   const database = join(temp, 'practice.sqlite3')
   await createUser(jar, database, ACCOUNTS.alice)
   await createUser(jar, database, ACCOUNTS.bob)
+  await createUser(jar, database, ACCOUNTS.carol)
 
   start('java', ['-jar', jar, `--server.port=${apiPort}`, `--prompt-practice.database.path=${database}`], { cwd: temp })
   await until(async () => (await fetch(`${api}/api/health`)).ok, 'Spring readiness')
@@ -183,12 +185,50 @@ try {
     await verifyM5({ openContext, signIn, accounts: ACCOUNTS, origin, app, root })
   } else {
     await verifyAccounts({ openContext, signIn, app })
+    await verifyDeletion({ openContext, signIn, app })
   }
 } finally {
   socket?.close()
   for (const { child } of children) child.kill()
   await Promise.all(children.map(({ child }) => (child.exitCode === null ? once(child, 'exit') : null)))
-  await rm(temp, { recursive: true, force: true })
+  // Chrome 退出后仍可能短暂写入用户目录，清理时重试避免 ENOTEMPTY。
+  await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+}
+
+/** D20：账号设置中确认后立即删除；会话失效；删除后不能再登录，其他账号不受影响。 */
+async function verifyDeletion({ openContext, signIn, app }) {
+  const alice = await openContext()
+  const carol = await openContext()
+  await alice.go(app)
+  await signIn(alice, ACCOUNTS.alice)
+  await carol.go(app)
+  await signIn(carol, ACCOUNTS.carol)
+  await carol.waitFor("document.querySelector('#prompt') !== null", 'carol prompt')
+
+  // 打开设置，展开删除账号，确认前按钮不可用。
+  await carol.clickText('偏好设置')
+  await carol.waitFor("document.querySelector('#settings-panel .account-deletion') !== null", 'deletion section')
+  await carol.clickText('删除账号')
+  await carol.waitFor("document.querySelector('#settings-panel .account-deletion input[type=checkbox]') !== null", 'deletion confirmation')
+  assert.equal(await carol.page("[...document.querySelectorAll('#settings-panel button')].find(b => b.textContent.trim() === '确认删除账号').disabled"), true)
+  await carol.page("document.querySelector('#settings-panel .account-deletion input[type=checkbox]').click()")
+  await carol.clickText('确认删除账号')
+
+  // 删除成功：回到登录态，原会话的业务接口返回 401。
+  await carol.waitFor("document.querySelector('#login-heading')?.textContent === '登录'", 'carol back at login')
+  assert.equal(await carol.page("fetch('/api/me').then(r => r.status)"), 401)
+
+  // 删除后无法再登录，错误提示与密码错误一致。
+  await carol.change('input[type=email]', ACCOUNTS.carol.email)
+  await carol.change('input[type=password]', ACCOUNTS.carol.password)
+  await carol.clickText('登录')
+  await carol.waitFor("document.querySelector('[role=alert]')?.textContent.includes('邮箱或密码不正确')", 'deleted account cannot sign in')
+    .catch(async err => { throw new Error(`${err.message}; alert=${await carol.page("document.querySelector('[role=alert]')?.textContent")}; body=${await carol.page("document.body.innerText.slice(0, 400)")}`) })
+
+  // Alice 不受影响，仍在工作区。
+  assert.equal(await alice.page("fetch('/api/me').then(r => r.status)"), 200)
+
+  console.log('PASS M6-08 account deletion: immediate, session revoked, cannot sign in again, other account intact')
 }
 
 async function verifyAccounts({ openContext, signIn, app }) {

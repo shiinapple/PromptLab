@@ -1,0 +1,48 @@
+$ bash -o pipefail -c dmesg\ --color=never\ \|\ grep\ -Ei\ \"\\boom\\b\|oom-kill\|out\ of\ memory\|killed\ process\|oom_reaper\"\;\ printf\ \"dmesg_rc=%s\ grep_rc=%s\\n\"\ \"\$\{PIPESTATUS\[@\]\}\" 
+dmesg_rc=0 grep_rc=1
+rc=0
+$ journalctl -k --since @1795878291 --until @1795878976 --no-pager -o short-iso --grep oom\|Out\ of\ memory\|Killed\ process\|oom_reaper 
+-- No entries --
+rc=1
+$ journalctl -u promptlab --since @1795878291 --until @1795878976 --no-pager -o short-iso --grep SQLITE_BUSY\|SQLITE_LOCKED\|database\ \(is\ \|table\ is\ \)\?locked\|TEMPORARILY_UNAVAILABLE 
+-- No entries --
+rc=1
+$ systemctl show promptlab -p MainPID -p NRestarts -p Result 
+MainPID=248373
+Result=success
+NRestarts=0
+rc=0
+$ df -hT /opt/promptlab/data 
+Filesystem     Type  Size  Used Avail Use% Mounted on
+/dev/vda1      xfs    40G  6.6G   34G  17% /
+rc=0
+$ df -i /opt/promptlab/data 
+Filesystem       Inodes  IUsed    IFree IUse% Mounted on
+/dev/vda1      20970992 142858 20828134    1% /
+rc=0
+$ systemctl cat promptlab-backup.timer promptlab-backup.service 
+# /etc/systemd/system/promptlab-backup.timer
+[Unit]
+Description=Run the PromptLab SQLite backup daily
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+
+# /etc/systemd/system/promptlab-backup.service
+[Unit]
+Description=Create and verify the daily PromptLab SQLite backup
+
+[Service]
+Type=oneshot
+User=promptlab
+EnvironmentFile=/etc/promptlab/runtime.env
+ExecStart=/opt/promptlab/deploy/sqlite/backup.sh ${PROMPTLAB_JAR} ${PROMPT_PRACTICE_DB_PATH} ${PROMPTLAB_BACKUP_DIRECTORY}
+UMask=0077
+rc=0
+$ curl --resolve lab.shiinapple.cn:443:127.0.0.1 -fsS https://lab.shiinapple.cn/api/health 
+{"status":"UP"}rc=0
+ssh_rc=0

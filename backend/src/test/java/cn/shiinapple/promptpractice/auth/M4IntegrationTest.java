@@ -28,12 +28,18 @@ import cn.shiinapple.promptpractice.maintenance.RunMaintenance;
 import cn.shiinapple.promptpractice.ops.Operations;
 import com.sun.net.httpserver.HttpServer;
 import cn.shiinapple.promptpractice.practice.PracticeError;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
@@ -49,6 +55,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @DirtiesContext
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class M4IntegrationTest {
     @TempDir static Path directory;
 
@@ -111,6 +118,110 @@ class M4IntegrationTest {
         assertEquals(403, send("POST", "/api/auth/logout", login.cookie(), anonymous.token, null).status);
         assertEquals(204, send("POST", "/api/auth/logout", login.cookie(), csrf(login.cookie()).token, null).status);
         assertEquals(401, send("GET", "/api/me", login.cookie(), null, null).status);
+    }
+
+    @Test
+    void sameOriginApiDoesNotGrantCrossOriginAccess() throws Exception {
+        try (var client = HttpClient.newHttpClient()) {
+            for (String origin : java.util.List.of("https://lab.shiinapple.cn", "https://other.example.test")) {
+                var health = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/health"))
+                        .timeout(Duration.ofSeconds(6)).header("Origin", origin).GET().build();
+                var preflight = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/runs"))
+                        .timeout(Duration.ofSeconds(6)).header("Origin", origin)
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "content-type, " + Sessions.HEADER)
+                        .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
+                for (var request : java.util.List.of(health, preflight)) {
+                    var response = client.send(request, HttpResponse.BodyHandlers.discarding());
+                    if (request == health) assertEquals(200, response.statusCode());
+                    assertTrue(response.headers().map().keySet().stream()
+                            .noneMatch(name -> name.toLowerCase(Locale.ROOT).startsWith("access-control-allow-")),
+                            request.method() + " " + origin);
+                }
+            }
+        }
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void rejectsUnexpectedModelCredentialsWithoutEchoingThem(CapturedOutput output) throws Exception {
+        var session = login(createUser());
+        String run = newRun(session, "DIRECT");
+        String marker = "synthetic-marker-" + UUID.randomUUID();
+        var response = send("POST", "/api/runs/" + run + "/result", session.cookie, session.token,
+                Map.of("status", "CANCELED", "apiKey", marker), Map.of("Authorization", "Bearer " + marker));
+
+        assertEquals(400, response.status);
+        assertEquals("UNKNOWN_FIELD", response.body.path("code").asText());
+        assertFalse(response.body.toString().contains(marker), "Error response contains the synthetic marker");
+        assertEquals("PENDING", get("/api/runs/" + run, session).body.path("status").asText());
+        assertFalse(output.getAll().contains(marker), "Application logs contain the synthetic marker");
+    }
+
+    @Test
+    void productionProfileDoesNotExposePracticeTokenOrDebugInformation() throws Exception {
+        assertEquals(401, send("GET", "/api/practice/session", null, null, null).status);
+        var session = login(createUser());
+        for (String path : java.util.List.of("/api/practice/session", "/actuator", "/actuator/env", "/actuator/heapdump")) {
+            var response = get(path, session);
+            assertEquals(404, response.status, path);
+            assertEquals("RESOURCE_NOT_FOUND", response.body.path("code").asText(), path);
+            assertFalse(response.body.has("token"), path);
+            assertFalse(response.body.has("trace"), path);
+        }
+    }
+
+    @Test
+    @Order(1)
+    void registersWithEmailAndPasswordWithoutVerificationEmail() throws Exception {
+        var anonymous = csrf(null);
+        String email = "Reg-" + UUID.randomUUID() + "@Example.test";
+        String password = "correct horse " + UUID.randomUUID();
+        var created = send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                Map.of("email", email, "password", password));
+        assertEquals(201, created.status);
+        var session = csrf(created.cookie());
+        var me = get("/api/me", session);
+        assertEquals(200, me.status);
+        assertEquals(email.trim().toLowerCase(Locale.ROOT), me.body.path("email").asText());
+        assertEquals(204, send("POST", "/api/auth/logout", session.cookie(), session.token(), null).status);
+        login(new User(null, email, password));
+    }
+
+    @Test
+    @Order(2)
+    void rejectsInvalidRegistrationDuplicatesUnknownFieldsAndMissingCsrf() throws Exception {
+        var anonymous = csrf(null);
+        var existing = createUser();
+        assertEquals(403, send("POST", "/api/auth/register", null, null,
+                Map.of("email", "a" + UUID.randomUUID() + "@example.test", "password", "correct horse 12345")).status);
+        var shortPassword = send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                Map.of("email", "b" + UUID.randomUUID() + "@example.test", "password", "short"));
+        assertEquals(400, shortPassword.status);
+        assertEquals("INVALID_REGISTRATION", shortPassword.body.path("code").asText());
+        var duplicate = send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                Map.of("email", existing.email(), "password", "correct horse 12345"));
+        assertEquals(409, duplicate.status);
+        assertEquals("EMAIL_ALREADY_EXISTS", duplicate.body.path("code").asText());
+        var unknown = send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                Map.of("email", "c" + UUID.randomUUID() + "@example.test", "password", "correct horse 12345",
+                        "role", "ADMIN"));
+        assertEquals(400, unknown.status);
+        assertEquals("UNKNOWN_FIELD", unknown.body.path("code").asText());
+    }
+
+    @Test
+    @Order(3)
+    void limitsRegistrationAttemptsPerSource() throws Exception {
+        var statuses = new java.util.ArrayList<Integer>();
+        for (int i = 0; i < 8; i++) {
+            var anonymous = csrf(null);
+            statuses.add(send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                    Map.of("email", "limit" + UUID.randomUUID() + "@example.test",
+                            "password", "correct horse 12345")).status);
+        }
+        assertTrue(statuses.contains(429), statuses.toString());
+        assertEquals(429, statuses.get(statuses.size() - 1));
     }
 
     @Test
@@ -220,6 +331,7 @@ class M4IntegrationTest {
         assertEquals(409, write("POST", "/api/submissions", a, Map.of("runId", run)).status);
         assertEquals(404, write("POST", "/api/submissions", b, Map.of("runId", run)).status);
         assertEquals(404, get("/api/runs/" + run, b).status);
+        assertEquals(404, write("POST", "/api/runs/" + run + "/result", b, Map.of("status", "CANCELED")).status);
         assertEquals(200, complete(a, run).status);
         clearInvocations(judge);
         var archived = write("POST", "/api/submissions", a, Map.of("runId", run));

@@ -14,11 +14,13 @@ POC-04 为 M0 提供了 Java 与 SQLite 基线。更换核心依赖时，用临�
 | [02](validation/POC-02.md) | 独立 Mock 11/11；M2 正式 SPA 凭据与候选 CSP 本机 PASS | M4 接入真实账号会话。M6 在目标 Nginx 与 HTTPS 浏览器组合验证 CSP、跨标签会话行为与可用网关。 |
 | [03](validation/POC-03.md) | 主实验 108/108 已结项；T3 仅本次端点观察 | 保留历史，出现新教学目标或明确的模型差异问题时才扩展。 |
 | [04](validation/POC-04.md) | 本机及受限 Linux 容器各 10/10 | M0 用正式工程复核连接与迁移；M6/M7 用代表性并发、真实规模数据、主机磁盘和部署共存环境测长负载、恢复、异常重启。 |
-| [05](validation/POC-05.md) | 样题 002 本机 PASS | 严格 JSON、Schema 子集、禁远程引用及单请求限额已验证。极限并发放 M6。 |
-| [06](validation/POC-06.md) | 本地 D0 与 Bash Mock PASS；M2 四来源一致性 PASS | Windows PowerShell、真实网关和跨平台验证待执行。 |
+| [05](validation/POC-05.md) | 样题 002 本机 PASS，M6 16 线程共 640 次边界判题通过 | [M6-03](validation/M6-03.md)已完成目标机 HTTP 并发和长时 Mock 负载。 |
+| [06](validation/POC-06.md) | M2 四来源一致性、本轮 macOS 与 Debian Bash Mock 各 8/8 | Windows PowerShell 和本轮真实网关未验证。 |
 | [07](validation/POC-07.md) | NOT_RUN，独立后置 | 003 准备发布时用一张受信虚构题图和一个授权视觉端点，对 MIME、大小、快照、直连与 D0 验证。 |
 
 ## 目标环境复验
+
+2026-11-28 的追加证据见 [M6-02 响应头与 Mock SSE](validation/M6-02.md)、[M6-04 本机安全复验](validation/M6-04.md)、[M6-05 本机恢复回滚](validation/M6-05.md) 和 [M6-06 macOS/Linux D0](validation/POC-06.md#2026-11-28-m6-06-跨平台复核)。lab HTML 缺 CSP 和 Referrer-Policy，见[问题 016](issues/016-lab-spa-missing-csp.md)。
 
 | 验证范围（见上表安排） | 操作与通过标准 |
 |---|---|
@@ -26,6 +28,7 @@ POC-04 为 M0 提供了 Java 与 SQLite 基线。更换核心依赖时，用临�
 | 凭据与 CSP | 验证公网 HTTPS、受限 loopback、同源业务 API 与脚本策略；核对配置切换、重定向拒绝、清除和注销。抓取请求和日志确认未发 Key 给平台；核对不可信链接、图片及文本不执行、不自动外连 |
 | D0 与统一判题 | 用同一原文走直连回传、Bash、Windows PowerShell 和粘贴，验证同判定；用错文件、401、3xx、超时、截断和无正文分别验证不会产生可误导入的结果。测试零配置和可选 Key，核对多用例关联 |
 | 栈和资源 | 验证 Java 21、Boot/MVC、SQLite 驱动与迁移工具、Schema 库、SSE 库的兼容和许可证；验证 2 核 2 GB 的运行余量与 SQLite 恢复。正式界面开发前核对可用的 Design Token |
+| [M6-03 目标机负载](validation/M6-03.md) | 1、5、10 并发各 5 分钟，以及 10 并发 30 分钟覆盖一次手动触发的每日备份服务，91,180 笔 Mock 事务零错误。未见 OOM 或 SQLite 锁错误。定时器自动触发未验证。 |
 | 视觉题 | 验证实际模型支持图片 content parts、平台题图素材和请求大小限制；同一图文快照可直连与离线导出。通不过就保留样题设计，推迟正式发布 |
 
 ## MVP 验收项
@@ -40,7 +43,7 @@ POC-04 为 M0 提供了 Java 与 SQLite 基线。更换核心依赖时，用临�
 
 ## M4 本地验收（账号、会话与数据生命周期）
 
-| 项 | 本机结果（2026-11-27，分支 `codex/m4`，未推送） |
+| 项 | 本机结果（2026-11-27，分支 `codex/m4`；已推送，经 PR #1 合入 `master`） |
 |---|---|
 | 后端 `./mvnw -B -ntp clean verify` | 退出 0，125 项通过 |
 | 前端类型检查、单测、构建 | `npm run typecheck` 0；`npm test` 43/43；`npm run build` 0 |

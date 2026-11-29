@@ -14,12 +14,14 @@
 | M1 | GET /api/runs/{runId} | 本人快照与状态，已判题时含原文、verdict 和 checks。 |
 | M4 | GET /api/auth/csrf | 同源返回 token 与 headerName，允许匿名初始化会话。 |
 | M4 | POST /api/auth/login；POST /api/auth/logout | 登录接收 email、password，成功 204；退出使会话失效并返回 204。两者校验 CSRF。 |
+| M7 | POST /api/auth/register | 邮箱与密码注册（密码 12–256 字符），不发验证邮件；成功 201 并直接建立会话。校验 CSRF，按来源 IP 每分钟 5 次限频；非法输入 400 `INVALID_REGISTRATION`，邮箱已存在 409 `EMAIL_ALREADY_EXISTS`。 |
 | M4 | GET /api/me | 用户标识、显示信息。无有效会话返回 401。 |
 | M4 | GET/PATCH /api/settings | 读取或更新 locale 与允许的编辑器偏好。`locale` 仅接受 `zh-CN` 或 `en`，其他值（含非字符串）返回 400 `INVALID_LOCALE`。PATCH 返回保存后的记录。 |
 | M4 | GET/PUT /api/problems/{problemId}/draft | GET 可带 version，缺省取当前版，无草稿返回 `draft: null`。PUT 明确 version、caseId、slots、revision，创建返回 201，更新 200。旧版草稿可读取并复制到当前版。 |
 | M4 | GET /api/problems/{problemId}/runs | 本人跨版本历史，按时间倒序分页，列表只含摘要。 |
 | M4 | POST /api/submissions；GET /api/submissions | 传 runId 归档已判题运行，201 或幂等 200；分页查看本人归档。 |
 | M4 | DELETE /api/submissions/{submissionId} | 移除本人归档标记，成功 204。 |
+| M6 | 账号删除（D20） | `POST /api/account/deletion` 立即删除当前账户及关联数据并撤销会话，成功 204；需会话与 CSRF。删除后该账户的会话与业务接口返回 401，重新登录失败。无 GET 与撤回接口。 |
 
 M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康、获取 CSRF 与登录入口外，业务 API 需要会话。列表规模增长时采用 `limit` 与不透明 `cursor`，返回 `{items, nextCursor}`。游标绑定排序与筛选，读取始终带当前主体。运行详情与列表字段各自白名单，列表不返回模型原文或完整快照。
 

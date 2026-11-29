@@ -1,4 +1,4 @@
-import { ModelError } from './direct'
+import { ModelError } from './direct.ts'
 import { t } from '../i18n/locale.ts'
 
 export { t }
@@ -21,7 +21,8 @@ export function modelMessage(error: unknown): string {
     case 'TRUNCATED': return t('模型响应在完整结束前中断。', 'The model response ended before completion.')
     case 'LIMIT': return t('模型响应超过大小上限。', 'The model response exceeded the size limit.')
     case 'EMPTY': return t('模型返回了空正文。', 'The model returned empty text.')
-    case 'CANCELED': return t('已停止浏览器中的模型请求。', 'Stopped the model request in this browser.')
+    case 'CANCELED': return t('已停止浏览器中的模型请求，不保证上游停止计费，请到模型服务商后台核对用量。',
+      'Stopped the model request in this browser. This does not guarantee that the provider stopped billing; check usage with the provider.')
     case 'CREDENTIAL': return t('检测到 API Key 混入文本，已停止处理。', 'An API key was found in the text. Processing stopped.')
     default: return t('模型响应缺少正常结束的 assistant 文本。', 'The response lacks a normally completed assistant message.')
   }

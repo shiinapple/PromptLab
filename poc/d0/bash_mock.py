@@ -14,22 +14,39 @@ request = {"model": "local-mock", "messages": [{"role": "user", "content": "mock
 guide = (root / "docs/guides/D0_CLI.md").read_text().split("```bash\n", 1)[1].split("```", 1)[0]
 calls = []
 mode = "ok"
+limit = 1024 * 1024
 
 class Mock(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def do_POST(self):
+        current = mode
         received = self.rfile.read(int(self.headers["Content-Length"]))
-        calls.append((mode, self.path, self.headers.get("Authorization"), json.loads(received)))
-        status = {"ok": 200, "unauthorized": 401, "redirect": 302, "slow": 200, "broken": 200}[mode]
+        calls.append((current, self.path, self.headers.get("Authorization"), json.loads(received)))
+        status = {"unauthorized": 401, "redirect": 302}.get(current, 200)
         self.send_response(status)
-        if mode == "redirect":
+        self.send_header("Connection", "close")
+        if current == "redirect":
             self.send_header("Location", "/unexpected")
-        if mode == "slow":
+        if current == "slow":
             time.sleep(2)
-        self.send_header("Content-Length", str(len(response_bytes) + (5 if mode == "broken" else 0)))
+        chunked = current in ("chunked-at-limit", "chunked-over-limit")
+        if chunked:
+            self.send_header("Transfer-Encoding", "chunked")
+        else:
+            self.send_header("Content-Length", str(len(response_bytes) + (5 if current == "broken" else 0)))
         try:
             self.end_headers()
-            self.wfile.write(response_bytes)
-        except BrokenPipeError:
+            if chunked:
+                size = limit + int(current == "chunked-over-limit")
+                body = response_bytes.ljust(size, b" ")
+                for offset in range(0, size, 16384):
+                    chunk = body[offset:offset + 16384]
+                    self.wfile.write(f"{len(chunk):X}\r\n".encode() + chunk + b"\r\n")
+                self.wfile.write(b"0\r\n\r\n")
+            else:
+                self.wfile.write(response_bytes)
+        except (BrokenPipeError, ConnectionResetError):
             pass
     def log_message(self, *_):
         pass
@@ -43,6 +60,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Mock) as server:
         for mode, stdin, ok in [
             ("ok", "\n", True), ("ok", "mock-token\n", True), ("unauthorized", "\n", False),
             ("redirect", "\n", False), ("slow", "\n", False), ("broken", "\n", False),
+            ("chunked-at-limit", "\n", True), ("chunked-over-limit", "\n", False),
         ]:
             before = set(work.glob("promptlab-run.*"))
             result = subprocess.run(["/bin/bash", "-c", script], cwd=work, input=stdin, text=True, capture_output=True, timeout=5)
@@ -52,8 +70,10 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Mock) as server:
             assert not (newdir / "body.tmp").exists()
             if ok:
                 assert json.loads(replies[0].read_bytes())["choices"][0]["message"]["content"] == raw
+                if mode == "chunked-at-limit":
+                    assert replies[0].stat().st_size == limit
             assert "mock-token" not in result.stdout + result.stderr
             assert calls[-1] == (mode, "/v1/chat/completions",
                                  "Bearer mock-token" if stdin != "\n" else None, request)
             print(f"{mode} auth={stdin != chr(10)} code={result.returncode} response={len(replies)}")
-        assert len(calls) == 6
+        assert len(calls) == 8

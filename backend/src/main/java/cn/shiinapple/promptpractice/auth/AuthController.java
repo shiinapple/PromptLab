@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Set;
 
 import cn.shiinapple.promptpractice.practice.ApiInput;
+import cn.shiinapple.promptpractice.practice.PracticeError;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -38,6 +39,23 @@ class AuthController {
         String id = limits.authenticate(accounts, request.getRemoteAddr(), email, password);
         sessions.login(request, id);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping(path = "/api/auth/register", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> register(HttpServletRequest request) throws IOException {
+        var body = ApiInput.read(request, 8192);
+        ApiInput.fields(body, Set.of("email", "password"));
+        String email = ApiInput.string(body.path("email"), 1024);
+        String password = ApiInput.string(body.path("password"), 1024);
+        limits.register(request.getRemoteAddr());
+        String id;
+        try {
+            id = accounts.create(email, password);
+        } catch (IllegalArgumentException invalid) {
+            throw new PracticeError(400, "INVALID_REGISTRATION");
+        }
+        sessions.login(request, id);
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).build();
     }
 
     @PostMapping("/api/auth/logout")

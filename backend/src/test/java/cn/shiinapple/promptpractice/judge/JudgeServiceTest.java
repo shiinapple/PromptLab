@@ -3,9 +3,15 @@ package cn.shiinapple.promptpractice.judge;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -148,6 +154,41 @@ class JudgeServiceTest {
                 Arguments.of("number", VALID.replace(":13,", ":" + "9".repeat(129) + ",")),
                 Arguments.of("signed number token", VALID.replace(":13,", ":-" + "9".repeat(128) + ","))
         );
+    }
+
+    @Test
+    void judgesAtByteLimitAndRejectsOverLimitsConcurrently() throws Exception {
+        String atLimit = VALID + " ".repeat(JudgeService.MAX_OUTPUT_BYTES - VALID.length());
+        var rejected = limits().map(arguments -> (String) arguments.get()[1]).toList();
+        int workers = 16;
+        var ready = new CountDownLatch(workers);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(workers)) {
+            var tasks = new ArrayList<java.util.concurrent.Future<Void>>();
+            Callable<Void> validate = () -> {
+                ready.countDown();
+                assertThat(start.await(5, TimeUnit.SECONDS)).isTrue();
+                for (int round = 0; round < 8; round++) {
+                    assertThat(check(atLimit).verdict()).isEqualTo("PASSED");
+                    for (String raw : rejected) {
+                        assertThatThrownBy(() -> check(raw)).isInstanceOf(JudgeService.OutputLimit.class);
+                    }
+                }
+                return null;
+            };
+            for (int worker = 0; worker < workers; worker++) {
+                tasks.add(pool.submit(validate));
+            }
+            try {
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                start.countDown();
+            }
+            for (var task : tasks) {
+                task.get(10, TimeUnit.SECONDS);
+            }
+        }
+        assertThat(check(VALID).verdict()).isEqualTo("PASSED");
     }
 
     private static JudgeService.Result check(String raw) {
