@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
 
@@ -36,9 +37,20 @@ public class ProblemCatalog {
             .build();
 
     private final ResourceLoader resources;
+    private final ProblemPresentation presentation;
 
     public ProblemCatalog(ResourceLoader resources) {
+        this(resources, null);
+    }
+
+    @Autowired
+    ProblemCatalog(ResourceLoader resources, ProblemPresentation presentation) {
         this.resources = resources;
+        this.presentation = presentation;
+    }
+
+    public JsonNode presentation(ProblemPack pack, String locale) {
+        return presentation.read(pack, locale);
     }
 
     public List<ProblemPack> loadPublished() {

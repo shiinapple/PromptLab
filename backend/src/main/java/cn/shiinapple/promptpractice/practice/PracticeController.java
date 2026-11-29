@@ -5,6 +5,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -32,8 +33,6 @@ import cn.shiinapple.promptpractice.problem.ProblemCatalog;
 @RestController
 public class PracticeController {
     private static final String CSRF = "X-Practice-CSRF";
-    private static final int MAX_SLOT_BYTES = 8 * 1024;
-    private static final int MAX_CREATE_BYTES = MAX_SLOT_BYTES * 6 + 4096;
     private static final int MAX_RESULT_BYTES = JudgeService.MAX_OUTPUT_BYTES * 6 + 4096;
     private static final Set<String> FAILURES = Set.of("TIMEOUT", "UPSTREAM_ERROR", "TRUNCATED", "PROTOCOL_ERROR");
     private final PracticeRuns runs;
@@ -60,7 +59,7 @@ public class PracticeController {
         owner(request);
         String locale = requireLocale(Objects.requireNonNullElse(requestedLocale, "zh-CN"));
         var items = catalog.loadPublished().stream().map(pack -> Map.of(
-                "problemId", pack.problemId(), "version", pack.version(), "title", pack.translations().get(locale).path("title"),
+                "problemId", pack.problemId(), "version", pack.version(), "title", catalog.presentation(pack, locale).path("title"),
                 "category", pack.problem().path("category"), "difficulty", pack.problem().path("difficulty"))).toList();
         return ok(Map.of("items", items));
     }
@@ -73,8 +72,8 @@ public class PracticeController {
         String locale = requireLocale(Objects.requireNonNullElse(requestedLocale, "zh-CN"));
         var published = catalog.readPublished(id, problemVersion(version));
         var pack = published.pack();
-        var text = pack.translations().get(locale);
-        return ok(Map.of(
+        var text = catalog.presentation(pack, locale);
+        var detail = new LinkedHashMap<String, Object>(Map.of(
                 "problemId", pack.problemId(), "version", pack.version(), "publishedVersion", published.publishedVersion(),
                 "locale", locale,
                 "title", text.path("title"), "description", text.path("description"),
@@ -84,6 +83,8 @@ public class PracticeController {
                         "caseId", item.caseId(), "inputLocale", item.definition().path("inputLocale"),
                         "variables", item.variables(),
                         "grading", item.assertions().isEmpty() ? "STRUCTURE_ONLY" : "RULES")).toList()));
+        if (text.has("i18n")) detail.put("i18n", text.path("i18n"));
+        return ok(detail);
     }
 
     @PostMapping(path = "/api/runs", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -93,7 +94,7 @@ public class PracticeController {
         if (key == null || !key.matches("[A-Za-z0-9_-]{1,128}")) {
             throw new PracticeError(400, "INVALID_IDEMPOTENCY_KEY");
         }
-        JsonNode body = read(request, MAX_CREATE_BYTES);
+        JsonNode body = read(request, ApiInput.MAX_SLOT_REQUEST_BYTES);
         fields(body, Set.of("problemId", "version", "caseId", "mode", "slots", "requestParams"));
         String id = string(body.path("problemId"), 32);
         JsonNode version = body.path("version");
@@ -107,7 +108,7 @@ public class PracticeController {
         JsonNode inputSlots = body.path("slots");
         if (!inputSlots.isObject()) throw new PracticeError(400, "INVALID_REQUEST");
         var slots = new TreeMap<String, String>();
-        for (var slot : inputSlots.properties()) slots.put(slot.getKey(), string(slot.getValue(), MAX_SLOT_BYTES));
+        for (var slot : inputSlots.properties()) slots.put(slot.getKey(), string(slot.getValue(), ApiInput.MAX_SLOT_BYTES));
         var created = runs.create(owner, key, new PracticeRuns.Create(id, version.intValue(), caseId, mode, slots));
         var response = created.fresh() ? ResponseEntity.created(URI.create("/api/runs/" + created.run().runId()))
                 : ResponseEntity.ok();

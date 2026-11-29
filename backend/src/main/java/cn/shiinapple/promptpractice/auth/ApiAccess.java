@@ -35,6 +35,7 @@ class ApiAccess implements WebMvcConfigurer {
                 if (environment.matchesProfiles("local-practice") && method.getBeanType() == PracticeController.class) {
                     return true;
                 }
+                if (method.getBean() instanceof PresentationAdminController admin) admin.requireToken(request);
                 boolean login = ("/api/auth/login".equals(path) || "/api/auth/register".equals(path))
                         && "POST".equals(verb);
                 if (!login) sessions.requireActive(request);

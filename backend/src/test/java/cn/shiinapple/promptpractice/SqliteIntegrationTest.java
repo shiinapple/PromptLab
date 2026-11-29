@@ -37,10 +37,10 @@ class SqliteIntegrationTest {
         Path file = directory.resolve("data with spaces").resolve("baseline.sqlite3");
         try (var context = start(file)) {
             assertTrue(Files.isRegularFile(file));
-            assertEquals("8", version(context));
+            assertEquals("9", version(context));
         }
         try (var context = start(file)) {
-            assertEquals("8", version(context));
+            assertEquals("9", version(context));
             assertEquals(1L, context.getBean(JdbcClient.class)
                     .sql("SELECT count(*) FROM flyway_schema_history WHERE version = '1'")
                     .query(Long.class).single());
@@ -81,7 +81,7 @@ class SqliteIntegrationTest {
             jdbc.sql("INSERT INTO account_deletion_requests VALUES (?, 1, ?)").params(userId,
                     1L + java.time.Duration.ofDays(3).toMillis()).update();
         }
-        try (var context = start(file)) {
+        try (var context = start(file, "--spring.flyway.target=8")) {
             assertEquals("8", version(context));
             var jdbc = context.getBean(JdbcClient.class);
             assertEquals("ACTIVE", jdbc.sql("SELECT state FROM users WHERE id = ?").param(userId)
