@@ -144,14 +144,15 @@ class PracticeIntegrationTest {
     @Test
     void listsPublishedProblemsAndStoresSample001ClientJudgements() throws Exception {
         var items = get("/api/problems?locale=en").body().path("items");
-        assertThat(items).hasSize(3);
+        // 发布清单：001、002、004–016 共 15 个题目（课程题包 005–016 已加入）。
+        assertThat(items).hasSize(15);
         assertThat(items.get(2).path("problemId").stringValue()).isEqualTo("004");
         assertThat(items.get(0).path("problemId").stringValue()).isEqualTo("001");
         assertThat(items.get(0).path("title").stringValue()).isEqualTo("The Night Watcher of Moon Harbor");
         assertThat(items.get(0).path("difficulty").stringValue()).isEqualTo("beginner");
         assertThat(get("/api/problems/001").body().at("/cases/0/grading").stringValue()).isEqualTo("STRUCTURE_ONLY");
         assertThat(get("/api/problems/002").body().at("/cases/0/grading").stringValue()).isEqualTo("RULES");
-        for (String unknown : new String[]{"009", "invalid"}) {
+        for (String unknown : new String[]{"999", "invalid"}) { // 009 起已是发布题目，改用未发布的题号
             var missing = get("/api/problems/" + unknown);
             assertThat(missing.status()).isEqualTo(404);
             assertThat(missing.body().path("code").stringValue()).isEqualTo("RESOURCE_NOT_FOUND");
@@ -364,6 +365,31 @@ class PracticeIntegrationTest {
             assertThat(jdbc.sql("SELECT raw_output, verdict FROM runs WHERE id = ?").param(runId).query().singleRow())
                     .containsEntry("raw_output", raw).containsEntry("verdict", verdict);
         }
+    }
+
+    @Test
+    void storesCourseJudgementUsingTheCaseAssertionId() throws Exception {
+        var created = post("/api/runs", Map.of("problemId", "005", "version", 1, "caseId", "case-1", "mode", "D0",
+                "slots", Map.of("system", "请整理周报。"), "requestParams", Map.of()), UUID.randomUUID().toString(), token);
+        assertThat(created.status()).isEqualTo(201);
+        String runId = id(created);
+        String raw = "待办：确认采购。\n决定：试行新排班。";
+        var expected = List.of("决定：", "待办：");
+        var actual = List.of("待办：");
+        var wrongId = Map.of("id", "linePrefixesInOrder", "path", "", "status", "FAIL",
+                "code", "MISSING_WORD", "expected", expected, "actual", actual);
+        var rejected = complete(runId, raw, judgement("WRONG_ANSWER", List.of(wrongId)));
+        assertThat(rejected.status()).isEqualTo(422);
+        assertThat(rejected.body().path("code").stringValue()).isEqualTo("INVALID_RESULT");
+        assertThat(get("/api/runs/" + runId).body().path("status").stringValue()).isEqualTo("PENDING");
+
+        var checks = List.of(Map.of("id", "heading-order", "path", "", "status", "FAIL",
+                "code", "MISSING_WORD", "expected", expected, "actual", actual));
+        var accepted = complete(runId, raw, judgement("WRONG_ANSWER", checks));
+        assertThat(accepted.status()).isEqualTo(200);
+        assertThat(accepted.body().path("checks")).isEqualTo(PracticeRuns.JSON.valueToTree(checks));
+        assertThat(accepted.body().path("verdict").stringValue()).isEqualTo("WRONG_ANSWER");
+        assertThat(accepted.body().path("judgedBy").stringValue()).isEqualTo("client");
     }
 
     @Test

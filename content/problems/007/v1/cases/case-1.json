@@ -1,0 +1,13 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "chatLog": "A：周五前把菜单照片发我。\nB：好，我下周一前整理成表。\nA：周五前把菜单照片发我。\nB：咖啡豆下单改到周二。"
+  },
+  "assertions": [
+    {
+      "id": "unique-lines",
+      "op": "uniqueLines"
+    }
+  ]
+}

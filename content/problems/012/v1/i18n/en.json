@@ -1,0 +1,7 @@
+{
+  "title": "Constraint Priority: Keep the Owner",
+  "description": "Edit the System Prompt so the model turns the to-dos below into a list, each item no longer than 15 characters and each item naming its owner. If the two rules conflict, keep the owner. Grading checks that both owners, 王敏 and 李强, appear. Check the length and the priority yourself.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

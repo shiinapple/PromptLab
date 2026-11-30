@@ -1,0 +1,16 @@
+[
+  {
+    "id": "ok",
+    "rawOutput": "周报：本周门店营业额提升 8%。待办：王敏周四前整理新品方案。\n自检：\n1. 负责人：通过\n2. 日期：通过\n3. 数字：通过\n4. 结论：通过",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "missing-date",
+    "rawOutput": "自检：\n1. 负责人：通过\n2. 数字：通过",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "checklist-items"
+    ]
+  }
+]

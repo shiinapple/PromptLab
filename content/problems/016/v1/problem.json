@@ -1,0 +1,37 @@
+{
+  "problemId": "016",
+  "version": 1,
+  "category": "writing",
+  "difficulty": "beginner",
+  "capability": "text",
+  "outputMode": "text",
+  "caseIds": [
+    "case-1"
+  ],
+  "slots": {
+    "system": {
+      "requiredVariables": []
+    }
+  },
+  "messages": [
+    {
+      "role": "system",
+      "parts": [
+        {
+          "type": "slot",
+          "name": "system"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "type": "fixedText",
+          "text": "请只用下面的词表写一段小故事，不超过 120 字。词表：the, a, cat, dog, sun, run, big, red, see, is, it, we, go, to, in, on, and, can, hat, bed, fun, up, down, not, you, he, she, so, yes"
+        }
+      ]
+    }
+  ],
+  "requestParamAllowlist": []
+}

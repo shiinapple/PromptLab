@@ -63,9 +63,15 @@ M1 先固定样题 002 所需的数组长度覆盖、键唯一和预期映射比
 | `sentenceCount` | `equals: N` | 按 `。！？!?` 与换行切分，去掉空段后段数等于 N |
 | `maxChars` | `max: N` | 去掉所有空白字符后，Unicode 码点数不超过 N（与前端字数显示一致） |
 | `containsAll` | `words: [...]`，可选 `caseInsensitive: true` | 每个词都以子串形式出现；默认区分大小写 |
+| `containsInOrder` | `words: [...]`，可选 `caseInsensitive: true` | 按词表顺序匹配子串，从上一个匹配结束的位置继续查找 |
+| `linePrefixesInOrder` | `words: [...]`，可选 `caseInsensitive: true` | 按换行符切分并去掉行首空白，依次匹配各词作为行首前缀；每次匹配须在前一次之后的行，允许跳过中间行 |
+| `notContains` | `words: [...]`，可选 `caseInsensitive: true` | 任一禁用词以子串形式出现即失败 |
+| `uniqueLines` | 无 | 按换行符切分，去掉每行首尾空白并忽略空行；至少有一条非空行，且非空行不得重复，区分大小写 |
 
-- 输出为空、只有空白时，`sentenceCount` 与 `maxChars` 之外的断言一律不通过，verdict 为 `WRONG_ANSWER` 或既有的空输出判定，不新增状态。
+- 支持 `caseInsensitive` 的操作默认区分大小写。`containsInOrder` 和 `linePrefixesInOrder` 失败时返回 `MISSING_WORD`，`notContains` 失败时返回 `FORBIDDEN_WORD`，`uniqueLines` 对没有非空行和有重复行分别返回 `EMPTY` 和 `DUPLICATE_LINE`。
+- 空白输出由提交接口拒绝；单独执行前端判题时，各操作仍按表中规则处理。例如空文本未包含禁用词时，`notContains` 检查通过。
 - 断言规则由题目版本固定，前端不能覆盖。
+- 前端返回的 `checks` 条目包含 `id`、`path`、`status`、`code`、`expected`、`actual`。文本断言的 `path` 为空字符串，`id` 取所选用例的断言 ID，例如题目 005 的 `heading-order`；`op` 供前端选择操作。后端校验检查项的结构、ID 归属及 verdict 一致性。
 - 不做模型判题、语义判断或正则执行；如需正则，必须另行评审。
 
 **测试要求**

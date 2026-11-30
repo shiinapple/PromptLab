@@ -1,0 +1,16 @@
+[
+  {
+    "id": "ok",
+    "rawOutput": "根据第 3 条，「顾客在收到商品后 7 日内，可以申请无理由退款」。",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "no-quote",
+    "rawOutput": "根据第 3 条，顾客在 7 日内可以退款。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "quote-marks"
+    ]
+  }
+]

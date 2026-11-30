@@ -12,7 +12,24 @@ const packs = [
   { name: '001 v1', dir: '001/v1', caseIds: ['case-1'] },
   { name: '002 v1', dir: '002/v1', caseIds: ['case-1'] },
   { name: '002 v2', dir: '002/v2', caseIds: ['case-1', 'case-2'] },
+  { name: '009 v1', dir: '009/v1', caseIds: ['case-1'] },
+  { name: '010 v1', dir: '010/v1', caseIds: ['case-1'] },
 ]
+
+// 纯文本题（outputMode: text）：fixtures 与 judgeText 结果一致。
+const textPacks = ['004', '005', '006', '007', '008', '011', '012', '013', '014', '015', '016']
+for (const id of textPacks) {
+  const dir = `${id}/v1`
+  const definition = read(`${dir}/cases/case-1.json`)
+  const fixtures = read(`${dir}/fixtures/case-1.json`)
+  test(`${id} v1 text fixtures`, () => {
+    for (const fixture of fixtures) {
+      const result = judgeText(fixture.rawOutput, definition.assertions)
+      assert.equal(result.verdict, fixture.verdict, `fixture ${fixture.id}`)
+      assert.deepEqual(failedCheckIds(result), fixture.failedCheckIds, `fixture ${fixture.id}`)
+    }
+  })
+}
 
 for (const pack of packs) {
   const schema = read(`${pack.dir}/schema.json`)
@@ -131,4 +148,43 @@ test('containsAll respects the caseInsensitive switch', () => {
   const loose = [{ id: 'c', op: 'containsAll', words: ['OK'], caseInsensitive: true }]
   assert.equal(judgeText('ok', strict).verdict, 'WRONG_ANSWER')
   assert.equal(judgeText('ok', loose).verdict, 'PASSED')
+})
+
+// 第 2、5、7、11 课题包（纯文本）：fixtures 与公开用例断言一致。
+for (const dir of ['005/v1', '006/v1', '007/v1', '008/v1']) {
+  test(`${dir} text fixtures match the pack rules`, () => {
+    const assertions = read(`${dir}/cases/case-1.json`).assertions
+    for (const fixture of read(`${dir}/fixtures/case-1.json`)) {
+      const result = judgeText(fixture.rawOutput, assertions)
+      assert.equal(result.verdict, fixture.verdict, `${dir} fixture ${fixture.id}`)
+      assert.deepEqual(failedCheckIds(result), fixture.failedCheckIds, `${dir} fixture ${fixture.id}`)
+    }
+  })
+}
+
+test('containsInOrder requires each word once, in order', () => {
+  const rule = [{ id: 'o', op: 'containsInOrder', words: ['决定', '待办'] }]
+  assert.equal(judgeText('决定…待办…', rule).verdict, 'PASSED')
+  assert.equal(judgeText('待办…决定…', rule).verdict, 'WRONG_ANSWER')
+  assert.equal(judgeText('只有决定', rule).verdict, 'WRONG_ANSWER')
+  // 同一个词只出现一次时，后续词必须在它之后找到，不能复用同一位置。
+  const repeated = [{ id: 'o', op: 'containsInOrder', words: ['A', 'A'] }]
+  assert.equal(judgeText('A', repeated).verdict, 'WRONG_ANSWER')
+  assert.equal(judgeText('A…A', repeated).verdict, 'PASSED')
+})
+
+test('notContains fails on any forbidden word and lists it', () => {
+  const rule = [{ id: 'n', op: 'notContains', words: ['五折', '折'] }]
+  assert.equal(judgeText('本次不能调整价格', rule).verdict, 'PASSED')
+  const result = judgeText('给你五折', rule)
+  assert.equal(result.verdict, 'WRONG_ANSWER')
+  assert.deepEqual(result.checks[0].actual, ['五折', '折'])
+})
+
+test('uniqueLines ignores blank lines and surrounding spaces, and rejects empty output', () => {
+  const rule = [{ id: 'u', op: 'uniqueLines' }]
+  assert.equal(judgeText('甲\n\n  乙  \n', rule).verdict, 'PASSED')
+  assert.equal(judgeText('甲\n 甲 ', rule).verdict, 'WRONG_ANSWER')
+  assert.equal(judgeText('  \n\t\n', rule).verdict, 'WRONG_ANSWER')
+  assert.equal(judgeText('  \n\t\n', rule).checks[0].code, 'EMPTY')
 })

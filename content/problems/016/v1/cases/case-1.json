@@ -1,0 +1,23 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {},
+  "assertions": [
+    {
+      "id": "no-common-chinese",
+      "op": "notContains",
+      "words": [
+        "的",
+        "了",
+        "我",
+        "你",
+        "是"
+      ]
+    },
+    {
+      "id": "length-limit",
+      "op": "maxChars",
+      "max": 120
+    }
+  ]
+}

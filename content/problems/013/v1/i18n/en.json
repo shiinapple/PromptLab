@@ -1,0 +1,7 @@
+{
+  "title": "Quote the Source: A Contract Clause",
+  "description": "Edit the System Prompt so the model answers the customer's question about the clause below. Wrap any quoted source text in 「」. Grading only checks that 「」 quote marks appear. Check word by word yourself that the quote comes from the clause.",
+  "defaultSlots": {
+    "system": "You are a customer service assistant."
+  }
+}

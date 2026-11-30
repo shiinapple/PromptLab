@@ -29,7 +29,8 @@ public class ProblemCatalog {
     private static final Set<String> LOCALES = Set.of("zh-CN", "en");
     private static final Set<String> MESSAGE_ROLES = Set.of("system", "user", "assistant");
     private static final Set<String> JSON_ASSERTIONS = Set.of("arraySize", "uniqueBy", "mapEquals");
-    private static final Set<String> TEXT_ASSERTIONS = Set.of("sentenceCount", "maxChars", "containsAll");
+    private static final Set<String> TEXT_ASSERTIONS = Set.of("sentenceCount", "maxChars", "containsAll",
+            "containsInOrder", "notContains", "uniqueLines", "linePrefixesInOrder");
     private static final Set<String> VERDICTS = Set.of("PASSED", "FORMAT_ERROR", "WRONG_ANSWER");
     private static final Pattern VARIABLE = Pattern.compile("\\{\\{([a-zA-Z][a-zA-Z0-9_]*)}}");
     private static final JsonMapper JSON = JsonMapper.builder()

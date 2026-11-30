@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "类别",
+    "优先级",
+    "摘要"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "类别": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "优先级": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "摘要": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  }
+}

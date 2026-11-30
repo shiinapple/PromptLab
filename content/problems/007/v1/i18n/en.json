@@ -1,0 +1,7 @@
+{
+  "title": "Steps in One Pass: A De-duplicated To-do List",
+  "description": "Edit the System Prompt so the model lists the to-dos in the chat log below and removes duplicates within the same response. One item per line; no line may repeat. Grading checks that non-empty lines are unique and that at least one exists.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

@@ -432,6 +432,59 @@ function checkText(raw: string, rule: Assertion): Check {
         ? pass(id, '')
         : fail(id, '', 'MISSING_WORD', rule.words ?? [], missing)
     }
+    case 'containsInOrder': {
+      // 每个词都必须出现，且首次出现的位置严格递增（如“决定”必须在“待办”之前）。
+      const fold = (text: string) => (rule.caseInsensitive ? text.toLowerCase() : text)
+      const body = fold(raw)
+      const words = rule.words ?? []
+      let cursor = 0
+      const missing: string[] = []
+      for (const word of words) {
+        const at = body.indexOf(fold(word), cursor)
+        if (at < 0) missing.push(word)
+        else cursor = at + fold(word).length
+      }
+      if (missing.length > 0) return fail(id, '', 'MISSING_WORD', words, missing)
+      return pass(id, '')
+    }
+    case 'linePrefixesInOrder': {
+      // 每个词都必须是某一行的行首（忽略行首空白），且所在行严格递增（如“决定：”行在“待办：”行之前）。
+      const fold = (text: string) => (rule.caseInsensitive ? text.toLowerCase() : text)
+      const lines = raw.split('\n').map((line) => fold(line.trimStart()))
+      const words = rule.words ?? []
+      let lastLine = -1
+      const missing: string[] = []
+      for (const word of words) {
+        const at = lines.findIndex((line, index) => index > lastLine && line.startsWith(fold(word)))
+        if (at < 0) missing.push(word)
+        else lastLine = at
+      }
+      if (missing.length > 0) return fail(id, '', 'MISSING_WORD', words, missing)
+      return pass(id, '')
+    }
+    case 'notContains': {
+      // 任一禁用词出现即失败；列出实际出现的词。
+      const fold = (text: string) => (rule.caseInsensitive ? text.toLowerCase() : text)
+      const body = fold(raw)
+      const found = (rule.words ?? []).filter((word) => body.includes(fold(word)))
+      return found.length === 0
+        ? pass(id, '')
+        : fail(id, '', 'FORBIDDEN_WORD', [], found)
+    }
+    case 'uniqueLines': {
+      // 非空行（去掉首尾空白）不得重复；没有任何非空行则判为空输出。
+      const lines = raw.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+      if (lines.length === 0) return fail(id, '', 'EMPTY', 'at least one line', 0)
+      const seen = new Set<string>()
+      const duplicates = lines.filter((line) => {
+        const repeated = seen.has(line)
+        seen.add(line)
+        return repeated
+      })
+      return duplicates.length === 0
+        ? pass(id, '')
+        : fail(id, '', 'DUPLICATE_LINE', 'unique', [...new Set(duplicates)])
+    }
     default:
       throw new Error('unregistered judge operation')
   }
