@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { usePractice } from '../practice/usePractice'
 import { runTitle, statusSymbol } from '../practice/labels'
 import SettingsPanel from '../practice/SettingsPanel.vue'
@@ -17,6 +17,8 @@ import ModelSettings from '../model/ModelSettings.vue'
 import OnboardingBanner from '../guide/OnboardingBanner.vue'
 import { dismissGuide, guideDismissed } from '../guide/guide'
 import { getLocale, t, type Locale } from '../i18n/locale'
+import LegalPage from '../legal/LegalPage.vue'
+import { legalKindFromHash } from '../legal/legal'
 
 const {
   model: { store, transport, connection, syncConnection, ready },
@@ -27,6 +29,12 @@ const {
   load, selectProblem, selectCase, setMode, freeze, copyText, download,
   accountMode, profile, authRequired, conflict, draftSaving, historyRevision, openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
 } = usePractice()
+
+// 隐私政策/服务条款通过 #privacy、#terms 打开，替换主区域内容；练习状态保留在内存里。
+const legal = ref(legalKindFromHash(location.hash))
+const onHashChange = () => { legal.value = legalKindFromHash(location.hash); window.scrollTo(0, 0) }
+window.addEventListener('hashchange', onHashChange)
+onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
 
 const currentLocale = computed(() => getLocale())
 const otherLocale = computed<Locale>(() => (currentLocale.value === 'en' ? 'zh-CN' : 'en'))
@@ -100,7 +108,10 @@ function onPrefsSaved(saved: Settings) {
       </template>
     </div>
   </header>
-  <main>
+  <main v-if="legal">
+    <LegalPage :kind="legal" />
+  </main>
+  <main v-else>
     <h1>{{ problem?.title ?? t('Prompt 练习', 'Prompt practice') }}</h1>
     <EmailLinks v-if="accountMode" :profile="profile" @verified="onEmailVerified" @password-reset="accountDeleted" />
     <LoginForm v-if="accountMode && authRequired" @signed-in="signedIn" />
@@ -179,6 +190,10 @@ function onPrefsSaved(saved: Settings) {
       </div>
     </div>
   </main>
+  <footer class="site-footer">
+    <a href="#privacy">{{ t('隐私政策', 'Privacy') }}</a>
+    <a href="#terms">{{ t('服务条款', 'Terms') }}</a>
+  </footer>
 </template>
 
 <style>
@@ -204,6 +219,8 @@ p { margin: 0 0 var(--space-3); }
 .meta, .help { color: var(--color-muted-ink); font-size: var(--font-size-message); overflow-wrap: anywhere; }
 textarea { display: block; width: 100%; resize: vertical; padding: var(--space-3); border: 1px solid var(--color-line); border-radius: var(--radius-control); font: inherit; color: inherit; background: var(--color-field); }
 details { margin: var(--space-3) 0; }
+.site-footer { max-width: var(--content-width); margin: auto; padding: var(--space-4) var(--space-5) var(--space-6); display: flex; gap: var(--space-4); font-size: var(--font-size-message); }
+.site-footer a { color: var(--color-muted-ink); }
 summary { cursor: pointer; color: var(--color-primary); }
 details pre { margin-top: var(--space-2); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
