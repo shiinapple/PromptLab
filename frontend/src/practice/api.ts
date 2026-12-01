@@ -131,6 +131,8 @@ export function readProblem(id: string, locale: Locale, version?: number) {
   if (version !== undefined) params.set('version', String(version))
   return getJson<Problem>(`/api/problems/${encodeURIComponent(id)}?${params}`)
 }
+export type ProblemProgress = { problemId: string; version: number; casesTotal: number; casesPassed: number; score: number }
+export const readProgress = () => getJson<{ items: ProblemProgress[] }>('/api/progress')
 export const readRun = (id: string) => getJson<Run>(`/api/runs/${encodeURIComponent(id)}`)
 
 export function createRun(problem: Problem, caseId: string, text: string, mode: RunMode, key: string) {

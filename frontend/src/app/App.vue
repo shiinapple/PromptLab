@@ -10,6 +10,8 @@ import PromptPanel from '../practice/PromptPanel.vue'
 import DirectRunSection from '../practice/DirectRunSection.vue'
 import ManualRunSection from '../practice/ManualRunSection.vue'
 import CheckList from '../practice/CheckList.vue'
+import ProblemList from '../practice/ProblemList.vue'
+import BatchSummary from '../practice/BatchSummary.vue'
 import ReferencePanel from '../practice/ReferencePanel.vue'
 import HistoryPanel from '../practice/HistoryPanel.vue'
 import LoginForm from '../account/LoginForm.vue'
@@ -26,7 +28,7 @@ const {
   direct: { text: directText, stage, seconds, pending, save, stop, lastFailure },
   manual: { raw, confirmed, edit, importFile, grade },
   problems, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
-  load, selectProblem, selectCase, setMode, freeze, copyText, download,
+  load, selectProblem, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download, progress, batch,
   accountMode, profile, authRequired, conflict, draftSaving, historyRevision, openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
 } = usePractice()
 
@@ -128,12 +130,8 @@ function onPrefsSaved(saved: Settings) {
     </div>
     <SettingsPanel v-if="accountMode && prefsOpen && profile" id="settings-panel"
       @saved="onPrefsSaved" @close="prefsOpen = false" @deleted="onAccountDeleted" />
-    <nav v-if="problems.length" class="run-options" :aria-label="t('题目列表', 'Problems')">
-      <button v-for="item in problems" :key="item.problemId" type="button" :disabled="loading"
-        :aria-pressed="problem?.problemId === item.problemId" @click="selectProblem(item.problemId)">
-        {{ item.problemId }} · {{ item.title }}
-      </button>
-    </nav>
+    <ProblemList v-if="problems.length" :problems="problems" :progress="progress" :current="problem?.problemId"
+      :loading="loading" @select="selectProblem" />
     <div v-if="problem && publicCase && !(accountMode && authRequired)" class="workspace">
       <ProblemPanel :problem="problem" :public-case="publicCase" :historical="historical" :loading="loading"
         @current="selectProblem(problem.problemId)" @select-case="selectCase" />
@@ -141,7 +139,10 @@ function onPrefsSaved(saved: Settings) {
       <div class="activity">
         <PromptPanel v-model="prompt" :editor-prefs="editorPrefs" :role="slot?.role" :preview="preview" :mode="mode" :connection="connection" :busy="busy || loading"
           :settings-open="settingsOpen" :historical="historical" :has-run="!!run" @update:mode="setMode"
-          @restore="restoreTemplate" @configure="settingsOpen = true" @run="freeze" />
+          :case-count="problem.cases.length"
+          @restore="restoreTemplate" @configure="settingsOpen = true" @run="freeze" @run-all="runAllCases" />
+        <BatchSummary v-if="batch" :items="batch" :running="busy && batch.some(item => item.state === 'running' || item.state === 'waiting')"
+          @open="openRun" @stop="stopBatch" />
         <p v-if="accountMode && historical" class="help">
           <button type="button" :disabled="busy || loading" @click="copyDraftToCurrent">{{ t('复制到当前版本', 'Copy to current version') }}</button>
         </p>

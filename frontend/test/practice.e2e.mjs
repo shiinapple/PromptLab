@@ -597,6 +597,19 @@ try {
   assert.match(await page("document.querySelector('#run-heading').textContent"), /case-2/)
   console.log('PASS two cases share a draft, freeze separately, and are graded against their own boundaries')
 
+  await settingsOpen()
+  await change('#model-base', primary.origin + '/api')
+  await change('#model-id', 'example-model')
+  await saveConnection()
+  await clickText('返回练习')
+  await clickText('浏览器直连')
+  modelOutput = fixtures[0].rawOutput
+  await waitFor("document.querySelector('#run-all')?.disabled === false", 'run all enabled')
+  await page("document.querySelector('#run-all').click()")
+  await waitFor("document.querySelector('#batch-summary')?.textContent.trim() === '已完成 2/2，通过 1 个。'", 'batch finished')
+  assert.match(await page("document.querySelector('#batch-heading').closest('section').textContent"), /答案错误/)
+  console.log('PASS run all cases calls the model once per case and summarizes each verdict')
+
   if (previousRun) {
     await send('Page.navigate', { url: `${origin}/?problem=001&run=${previousRun.run.runId}` })
     await waitFor("document.body.textContent.includes('旧版本')", 'restored 002/v1 problem')

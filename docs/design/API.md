@@ -109,3 +109,16 @@ M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康�
 M0 的 `GET /api/health` 在应用接受流量时返回 `200 {"status":"UP"}`。启动迁移完成后应用才进入就绪状态。应用拒绝流量时返回 `503 TEMPORARILY_UNAVAILABLE`。此接口读取应用就绪状态。M0 已覆盖 MVC 路由 404 `RESOURCE_NOT_FOUND` 和方法 405 `METHOD_NOT_ALLOWED`，405 保留 `Allow` 响应头。
 
 `FORMAT_ERROR` 和 `WRONG_ANSWER` 是判题结果，符合 API 载荷约束的作答正常返回 200。错误详情只返回预先允许的字段路径、枚举或安全数值，不含原始请求内容、SQL、栈、内部配置、模型地址和凭据。
+
+## 规划 P3–P5 新增
+
+| 端点 / 字段 | 说明 |
+|---|---|
+| `GET /api/problems/{id}` → `outputMode` | `json`、`json-lenient` 或 `text`，见 [JUDGE](JUDGE.md#判题-v2规划-p3) |
+| `GET /api/problems/{id}` → `cases[].references` | 参考答案的 `[{id, label}]`，不含正文 |
+| 运行 → `score` | 0–100 的加权得分；未判题时为 `null` |
+| 运行 → `references` | `[{id, output, similarity}]`，参考答案正文与相似度，仅供对照，不影响判定；没有参考答案时为 `null` |
+| 运行 → `checks[].status` | 新增 `WARN`（如 `FENCE_STRIPPED`），不影响判定 |
+| `GET /api/progress` | 需登录。`{items: [{problemId, version, casesTotal, casesPassed, score}]}`：按每题当前发布版本统计已通过的公开用例数，`score` 为各用例最佳得分的平均值（没跑过的用例按 0 计）。只统计仍保留的运行，未归档运行按 D17 过期后不再计入 |
+
+“运行全部用例”是前端功能：用同一个 Prompt 依次为每个公开用例创建直连运行并判题，每个用例单独调用一次模型，可以中途停止。
