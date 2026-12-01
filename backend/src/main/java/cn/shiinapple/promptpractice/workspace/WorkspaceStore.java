@@ -13,6 +13,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+/**
+ * Per-account settings and drafts, with revision checks so concurrent editors cannot silently overwrite each other.
+ */
 @Component
 class WorkspaceStore {
     private static final String DRAFT_KEY = "user_id = :owner AND problem_id = :problem AND version = :version";

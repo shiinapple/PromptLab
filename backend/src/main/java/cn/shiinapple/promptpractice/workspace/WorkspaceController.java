@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * REST endpoints for user settings and per-problem drafts.
+ */
 @RestController
 class WorkspaceController {
     private static final int MAX_SLOT_BYTES = 8 * 1024;

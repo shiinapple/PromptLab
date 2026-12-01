@@ -1,3 +1,4 @@
+/** 用户设置的平台 API。 */
 import { getJson, send } from './api'
 import type { EditorPrefs, Locale, Settings } from './settings'
 

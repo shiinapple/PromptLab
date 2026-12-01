@@ -21,6 +21,11 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * Reads problem packages from files (the bundled {@code content/problems} or an operator directory) and lints them:
+ * structure, translations, templates, schema subset, assertions, references and fixtures. It also computes the content hash.
+ * The runtime reads problems from the database through {@link ProblemCatalog}; this class only feeds the importer and tests.
+ */
 public class ProblemPackages {
     private static final String BUNDLED = "classpath:/content/problems/";
     private static final String SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema";

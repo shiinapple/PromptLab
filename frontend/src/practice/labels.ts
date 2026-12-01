@@ -1,3 +1,4 @@
+/** 判题结果的显示文案：状态标题、检查项名称与失败说明。具体题目的名称由题库下发，这里只放通用文案。 */
 import type { Check, CheckName, Grading, Run } from './api'
 import type { DirectStage } from './useDirectRun'
 import { t } from '../i18n/locale.ts'

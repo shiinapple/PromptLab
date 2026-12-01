@@ -12,6 +12,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 
+/**
+ * Reads the signed-in user's run history and archive with cursor paging, and archives or unarchives judged runs.
+ */
 @Component
 class HistoryStore {
     private static final String SUMMARY = """

@@ -1,3 +1,4 @@
+/** 平台 API 错误码到中英文提示的映射。 */
 import { getLocale } from './locale.ts'
 
 type Text = { 'zh-CN': string; en: string }

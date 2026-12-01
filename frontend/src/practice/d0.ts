@@ -1,3 +1,4 @@
+/** 手动运行（D0）：生成可下载的请求文件，并从导入的响应中提取正文。 */
 import { t } from '../i18n/locale.ts'
 import type { Message } from './messages'
 

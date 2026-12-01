@@ -8,6 +8,9 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
+/**
+ * Application entry point. {@code --ops ...} runs an operator command instead of the web server.
+ */
 @SpringBootApplication
 public class PromptPracticeApplication {
     public static void main(String[] args) {

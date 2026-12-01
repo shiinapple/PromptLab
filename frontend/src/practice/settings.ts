@@ -1,3 +1,4 @@
+/** 编辑器偏好（字号、行高等）的默认值与合并。 */
 export type Locale = 'zh-CN' | 'en'
 export type EditorPrefs = { fontSize?: number; tabSize?: number; wordWrap?: boolean }
 export type Settings = { locale: Locale; editorPrefs: EditorPrefs; updatedAt: string | null }

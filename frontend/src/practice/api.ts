@@ -1,3 +1,4 @@
+/** 平台 REST API 的类型定义与调用封装（题目、运行、进度）。 */
 import type { Message, MessagePlan } from './messages'
 import { editableSlot } from './slot'
 import { apiErrorMessage, networkErrorMessage } from '../i18n/errors.ts'

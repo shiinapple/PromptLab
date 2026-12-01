@@ -13,6 +13,9 @@ import org.springframework.context.annotation.Configuration;
 import org.sqlite.SQLiteConfig;
 import org.sqlite.SQLiteDataSource;
 
+/**
+ * Configures the SQLite data source: file location, WAL, foreign keys and busy timeout on every connection.
+ */
 @Configuration(proxyBeanMethods = false)
 class SqliteConfiguration {
     @Bean(destroyMethod = "close")

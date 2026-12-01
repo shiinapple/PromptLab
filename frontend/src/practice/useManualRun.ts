@@ -1,3 +1,4 @@
+/** 手动运行：导入响应文件或粘贴正文，确认后提交判题。 */
 import { ref, type Ref } from 'vue'
 import { ApiError, readRun, submitResult, type Run } from './api'
 import { checkOutput, importResponse } from './d0'

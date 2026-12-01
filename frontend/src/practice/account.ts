@@ -1,3 +1,4 @@
+/** 账号相关的平台 API：登录、注册、会话、草稿读写。 */
 import { getJson as getJsonPublic, post, refreshCsrf, send, useLocalCsrf } from './api'
 import type { Locale } from '../i18n/locale'
 

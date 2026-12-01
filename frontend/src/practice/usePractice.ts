@@ -1,3 +1,4 @@
+/** 练习页的总编排：加载题目与草稿、选择用例、创建运行（直连 / 手动 / 运行全部用例）、账号状态与进度。 */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ApiError, errorMessage, authListeners, createRun, readProblem, readProblems, readRun, readProgress, type ProblemCase, type ProblemProgress, type Problem, type ProblemSummary, type Run, type RunMode } from './api'
 import { detectAccountMode, logout as endSession, me, readDraft, readSettings, saveLocale, writeDraft, type Profile } from './account'
@@ -326,8 +327,6 @@ export function usePractice() {
       const frozen = await freezeRun(selected, caseId, text, selectedMode)
       if (selectedMode === 'DIRECT' && profile && frozen.status === 'PENDING') {
         await direct.start(frozen, profile)
-      } else if (selectedMode === 'D0') {
-        feedback.noticeText.value = () => t('运行已建立，可以复制或下载请求。', 'Run created. Copy or download the request.')
       }
     })
   }

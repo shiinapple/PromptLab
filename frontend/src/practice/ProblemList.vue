@@ -29,12 +29,13 @@ function difficultyName(value: string) { return difficultyNames[value]?.() ?? va
 
 const categories = computed(() => [...new Set(props.problems.map(item => item.category))])
 const difficulties = computed(() => [...new Set(props.problems.map(item => item.difficulty))])
-const visible = computed(() => props.problems.filter(item =>
-  (!category.value || item.category === category.value) && (!difficulty.value || item.difficulty === difficulty.value)))
-
-function progressOf(id: string) {
-  return props.progress.find(item => item.problemId === id)
-}
+// 过滤后的题目，并把每题的进度并进来，模板里不用反复查找。
+const visible = computed(() => props.problems
+  .filter(item => (!category.value || item.category === category.value) && (!difficulty.value || item.difficulty === difficulty.value))
+  .map(item => {
+    const progress = props.progress.find(entry => entry.problemId === item.problemId)
+    return { ...item, progress, done: !!progress && progress.casesPassed === progress.casesTotal }
+  }))
 </script>
 
 <template>
@@ -60,11 +61,10 @@ function progressOf(id: string) {
         <button type="button" :disabled="loading" :aria-pressed="current === item.problemId"
           :aria-describedby="`problem-meta-${item.problemId}`" @click="$emit('select', item.problemId)">{{ item.problemId }} · {{ item.title }}</button>
         <span :id="`problem-meta-${item.problemId}`" class="meta">
-          {{ categoryName(item.category) }} · {{ difficultyName(item.difficulty) }}<template v-if="progressOf(item.problemId)">
-            · <span class="progress" :class="{ done: progressOf(item.problemId)!.casesPassed === progressOf(item.problemId)!.casesTotal }">{{
-              progressOf(item.problemId)!.casesPassed === progressOf(item.problemId)!.casesTotal ? '✓ ' : '' }}{{
-              t(`用例通过 ${progressOf(item.problemId)!.casesPassed}/${progressOf(item.problemId)!.casesTotal}`,
-                `${progressOf(item.problemId)!.casesPassed}/${progressOf(item.problemId)!.casesTotal} cases passed`) }}</span>
+          {{ categoryName(item.category) }} · {{ difficultyName(item.difficulty) }}<template v-if="item.progress">
+            · <span class="progress" :class="{ done: item.done }">{{ item.done ? '✓ ' : '' }}{{
+              t(`用例通过 ${item.progress.casesPassed}/${item.progress.casesTotal}`,
+                `${item.progress.casesPassed}/${item.progress.casesTotal} cases passed`) }}</span>
           </template>
         </span>
       </li>

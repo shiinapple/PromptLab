@@ -33,9 +33,8 @@ const promptStyle = computed(() => {
 <template>
   <section class="panel">
     <h2><label for="prompt">{{ role === 'system' ? 'System Prompt' : 'Prompt' }}</label></h2>
-    <p class="help" id="prompt-hint">{{ t('编辑后可随时恢复模板；未保存的内容切换语言时保留。', 'You can restore the template at any time. Unsaved text stays when you switch language.') }}</p>
     <textarea id="prompt" v-model="prompt" rows="6" spellcheck="false" :style="promptStyle"
-      :aria-describedby="preview.error ? 'prompt-hint prompt-error' : 'prompt-hint'" :aria-invalid="Boolean(preview.error)" />
+      :aria-describedby="preview.error ? 'prompt-error' : undefined" :aria-invalid="Boolean(preview.error)" />
     <p v-if="preview.error" id="prompt-error" class="field-error" role="alert">{{ preview.error }}</p>
     <details>
       <summary>{{ t('请求预览', 'Request preview') }}</summary>

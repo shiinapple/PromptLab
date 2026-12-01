@@ -23,6 +23,11 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.MissingNode;
 import tools.jackson.databind.node.StringNode;
 
+/**
+ * Grades one complete model output against a case: parse according to the output mode, validate the schema subset,
+ * then run the whitelisted assertions ({@link Rules}), compute the weighted score and compare with reference answers
+ * ({@link References}). Pure computation: no database or network access.
+ */
 @Service
 public class JudgeService {
     public static final int MAX_OUTPUT_BYTES = 256 * 1024;

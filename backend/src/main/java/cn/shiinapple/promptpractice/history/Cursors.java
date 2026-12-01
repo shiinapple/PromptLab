@@ -12,6 +12,9 @@ import javax.crypto.spec.SecretKeySpec;
 import cn.shiinapple.promptpractice.practice.PracticeError;
 import org.springframework.stereotype.Component;
 
+/**
+ * Encodes and verifies opaque paging cursors so a cursor only works for the owner and list that issued it.
+ */
 @Component
 class Cursors {
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();

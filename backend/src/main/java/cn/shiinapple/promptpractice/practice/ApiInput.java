@@ -13,6 +13,9 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * Strict request parsing helpers: size limits, allowed fields and typed field readers.
+ */
 public final class ApiInput {
     private static final JsonMapper INPUT = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)

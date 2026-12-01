@@ -1,3 +1,4 @@
+/** 前端预览用的消息组装，与后端 MessageAssembler 规则一致。 */
 export type Message = { role: string; content: string }
 type Part = { type: 'fixedText'; text: string } | { type: 'caseVariable' | 'slot'; name: string }
 export type MessagePlan = {
