@@ -11,6 +11,7 @@ import java.util.Arrays;
 import cn.shiinapple.promptpractice.auth.Accounts;
 import cn.shiinapple.promptpractice.maintenance.RunMaintenance;
 import cn.shiinapple.promptpractice.practice.PracticeError;
+import cn.shiinapple.promptpractice.problem.ProblemImporter;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -19,11 +20,13 @@ public class Operations {
 
     private final RunMaintenance maintenance;
     private final BackupFiles backups;
+    private final ProblemImporter problems;
 
-    Operations(Accounts accounts, RunMaintenance maintenance, BackupFiles backups) {
+    Operations(Accounts accounts, RunMaintenance maintenance, BackupFiles backups, ProblemImporter problems) {
         this.accounts = accounts;
         this.maintenance = maintenance;
         this.backups = backups;
+        this.problems = problems;
     }
 
     public int execute(String[] args) {
@@ -36,6 +39,10 @@ public class Operations {
                     case "disable-user" -> accounts.disable(args[1]);
                     case "delete-user" -> accounts.deleteDisabled(args[1]);
                     case "backup" -> System.out.println(backups.backup(Path.of(args[1])));
+                    case "import-problems" -> {
+                        var result = problems.importDirectory(Path.of(args[1]));
+                        System.out.println("Imported " + result.added() + " new of " + result.versions() + " problem versions");
+                    }
                     default -> throw usage();
                 }
             } else {
@@ -70,6 +77,7 @@ public class Operations {
         return new IllegalArgumentException("""
                 Usage: --ops create-user EMAIL | disable-user EMAIL | delete-user EMAIL
                        --ops maintain | backup DIRECTORY | restore BACKUP_FILE NEW_DIRECTORY
+                       --ops import-problems CONTENT_DIRECTORY
                 """);
     }
 

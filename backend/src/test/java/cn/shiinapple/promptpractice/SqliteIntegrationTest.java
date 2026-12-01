@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.UUID;
 
 import cn.shiinapple.promptpractice.auth.Accounts;
+import cn.shiinapple.promptpractice.problem.ProblemCatalog;
+import cn.shiinapple.promptpractice.problem.ProblemPackages;
 
 import javax.sql.DataSource;
 
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,6 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SqliteIntegrationTest {
+    private static final String NO_IMPORT = "--prompt-practice.content.import-on-startup=false";
+
     @TempDir
     Path directory;
 
@@ -37,10 +42,10 @@ class SqliteIntegrationTest {
         Path file = directory.resolve("data with spaces").resolve("baseline.sqlite3");
         try (var context = start(file)) {
             assertTrue(Files.isRegularFile(file));
-            assertEquals("8", version(context));
+            assertEquals("9", version(context));
         }
         try (var context = start(file)) {
-            assertEquals("8", version(context));
+            assertEquals("9", version(context));
             assertEquals(1L, context.getBean(JdbcClient.class)
                     .sql("SELECT count(*) FROM flyway_schema_history WHERE version = '1'")
                     .query(Long.class).single());
@@ -50,7 +55,7 @@ class SqliteIntegrationTest {
     @Test
     void upgradesTheBaselineWithoutLosingExistingData() {
         Path file = directory.resolve("upgrade.sqlite3");
-        try (var context = start(file, "--spring.flyway.target=2")) {
+        try (var context = start(file, "--spring.flyway.target=2", NO_IMPORT)) {
             var jdbc = context.getBean(JdbcClient.class);
             jdbc.sql("CREATE TABLE fixture (id INTEGER PRIMARY KEY, value TEXT NOT NULL)").update();
             jdbc.sql("INSERT INTO fixture VALUES (1, 'existing row')").update();
@@ -73,7 +78,7 @@ class SqliteIntegrationTest {
     void dropsV7DeletionRequestsWithoutDeletingTheirAccountsOrSettings() {
         Path file = directory.resolve("account-deletion-upgrade.sqlite3");
         String userId;
-        try (var context = start(file, "--spring.flyway.target=7")) {
+        try (var context = start(file, "--spring.flyway.target=7", NO_IMPORT)) {
             assertEquals("7", version(context));
             userId = context.getBean(Accounts.class).create("upgrade@example.test", UUID.randomUUID().toString());
             var jdbc = context.getBean(JdbcClient.class);
@@ -82,7 +87,7 @@ class SqliteIntegrationTest {
                     1L + java.time.Duration.ofDays(3).toMillis()).update();
         }
         try (var context = start(file)) {
-            assertEquals("8", version(context));
+            assertEquals("9", version(context));
             var jdbc = context.getBean(JdbcClient.class);
             assertEquals("ACTIVE", jdbc.sql("SELECT state FROM users WHERE id = ?").param(userId)
                     .query(String.class).single());
@@ -91,6 +96,36 @@ class SqliteIntegrationTest {
             assertEquals(0, jdbc.sql("SELECT count(*) FROM sqlite_schema WHERE name IN (?, ?)")
                     .params("account_deletion_requests", "account_deletion_due").query(Integer.class).single());
         }
+    }
+
+    @Test
+    void fillsContentForProblemVersionsRegisteredBeforeV9() {
+        Path file = directory.resolve("legacy-problems.sqlite3");
+        var bundled = new ProblemPackages(new DefaultResourceLoader()).loadVersion("002", 1);
+        try (var context = start(file, "--spring.flyway.target=8", NO_IMPORT)) {
+            var jdbc = context.getBean(JdbcClient.class);
+            jdbc.sql("INSERT INTO problem_versions VALUES ('002', 1, ?, 0)").param(bundled.contentHash()).update();
+            jdbc.sql("INSERT INTO problem_cases VALUES ('002', 1, 'case-1')").update();
+        }
+        try (var context = start(file)) {
+            var pack = context.getBean(ProblemCatalog.class).loadVersion("002", 1);
+            assertEquals(bundled.contentHash(), pack.contentHash());
+            assertEquals(bundled.schema(), pack.schema());
+            assertEquals(bundled.cases().getFirst().definition(), pack.cases().getFirst().definition());
+        }
+    }
+
+    @Test
+    void refusesToStartWhenARegisteredProblemVersionHasNoContent() {
+        Path file = directory.resolve("orphan-problems.sqlite3");
+        try (var context = start(file, "--spring.flyway.target=8", NO_IMPORT)) {
+            context.getBean(JdbcClient.class).sql("INSERT INTO problem_versions VALUES ('099', 1, 'gone', 0)").update();
+        }
+        assertThrows(IllegalStateException.class, () -> {
+            try (var ignored = start(file)) {
+                // A version that neither the database nor the bundled content can serve must stop startup.
+            }
+        });
     }
 
     @Test

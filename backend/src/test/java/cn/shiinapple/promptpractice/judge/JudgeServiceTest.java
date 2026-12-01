@@ -17,14 +17,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.core.io.DefaultResourceLoader;
 
-import cn.shiinapple.promptpractice.problem.ProblemCatalog;
+import cn.shiinapple.promptpractice.problem.ProblemPackages;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class JudgeServiceTest {
-    private static final ProblemCatalog.ProblemPack PACK =
-            new ProblemCatalog(new DefaultResourceLoader()).loadVersion("002", 1);
-    private static final ProblemCatalog.ProblemCase CASE = PACK.cases().getFirst();
+    private static final ProblemPackages.ProblemPack PACK =
+            new ProblemPackages(new DefaultResourceLoader()).loadVersion("002", 1);
+    private static final ProblemPackages.ProblemCase CASE = PACK.cases().getFirst();
     private static final JudgeService JUDGE = new JudgeService();
     private static final String VALID = CASE.fixtures().path(0).path("rawOutput").stringValue();
     private static final JsonMapper JSON = JsonMapper.shared();

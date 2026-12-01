@@ -35,3 +35,13 @@ PROMPTLAB_BACKUP_DIRECTORY=/opt/promptlab/backups
 切换时记录原数据库的绝对路径与对应 JAR 版本，暂停定时备份并停止应用。在共用环境文件把 `PROMPT_PRACTICE_DB_PATH` 指向已验证的恢复库，再启动应用，检查 `/api/health` 和业务数据，通过后恢复备份调度。须回滚时先停止应用，再把数据库路径和 JAR 恢复到切换前的值，启动并重复健康和业务检查。原数据库及其 SQLite 边车文件留在原目录，恢复库留待核对。切换后的新写入仍在恢复库中，回滚前要记录这段时间的数据变化。
 
 现有账号运维入口依然使用数据库环境变量 `PROMPT_PRACTICE_DB_PATH`。停用使用 `java -jar "$JAR" --ops disable-user '<邮箱>'`。确认目标账号后，才用 `java -jar "$JAR" --ops delete-user '<邮箱>'` 删除已停用账号及关联数据。
+
+## 导入题目
+
+题目内容以数据库为准。`content/problems/` 在 Git 中评审，格式见 [题目包](../design/PROBLEMS.md#正式题目包与版本契约)。应用启动时自动导入随构建打包的题目；新增或升级题目无需重新构建，把评审通过的 content 目录放到主机后执行：
+
+```sh
+java -jar prompt-practice.jar --ops import-problems /path/to/content/problems
+```
+
+导入先对全部题包做 lint 和摘要校验，再在一个事务中写入。已存在的版本必须字节一致，否则整批拒绝；`releases.json` 中的发布版本只会前进，不会回退。导入后无需重启，新题立即可见。

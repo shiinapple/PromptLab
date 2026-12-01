@@ -4,7 +4,7 @@ import java.net.URI;
 import java.util.UUID;
 
 import cn.shiinapple.promptpractice.common.SqliteWrites;
-import cn.shiinapple.promptpractice.problem.ProblemCatalog;
+import cn.shiinapple.promptpractice.problem.ProblemPackages;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 class ApiErrors {
-    @ExceptionHandler(ProblemCatalog.UnknownProblem.class)
+    @ExceptionHandler(ProblemPackages.UnknownProblem.class)
     ResponseEntity<ProblemDetail> unknownProblem() {
         return error(new PracticeError(404, "RESOURCE_NOT_FOUND"));
     }

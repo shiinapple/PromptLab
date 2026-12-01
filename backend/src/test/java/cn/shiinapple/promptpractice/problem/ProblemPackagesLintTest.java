@@ -22,14 +22,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 import cn.shiinapple.promptpractice.judge.JudgeService;
 
-class ProblemCatalogLintTest {
+class ProblemPackagesLintTest {
     private static final Path SOURCE = Path.of("../content/problems");
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
     private final ResourceLoader resources = new DefaultResourceLoader();
-    private final ProblemCatalog catalog = new ProblemCatalog(resources);
+    private final ProblemPackages catalog = new ProblemPackages(resources);
     private final JudgeService judge = new JudgeService();
 
     @Test
@@ -96,7 +96,7 @@ class ProblemCatalogLintTest {
         return versions;
     }
 
-    private void checkFixtures(String version, ProblemCatalog.ProblemPack pack) {
+    private void checkFixtures(String version, ProblemPackages.ProblemPack pack) {
         boolean passed = false;
         boolean failed = false;
         for (var item : pack.cases()) {
