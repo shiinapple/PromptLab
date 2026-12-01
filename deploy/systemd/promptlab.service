@@ -8,6 +8,8 @@ Type=simple
 User=promptlab
 Group=promptlab
 EnvironmentFile=/etc/promptlab/runtime.env
+# Optional extra env (lab keeps model-test variables here); "-" means it may be absent.
+EnvironmentFile=-/etc/promptlab/deepseek.env
 # Unbraced $JAVA_OPTS is split on whitespace; set it in runtime.env (default heap fits a 2 GiB host).
 Environment=JAVA_OPTS=-Xms128m -Xmx512m -XX:+ExitOnOutOfMemoryError
 ExecStart=/usr/bin/java $JAVA_OPTS -jar ${PROMPTLAB_JAR}
@@ -28,6 +30,7 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
+WorkingDirectory=/opt/promptlab
 ReadWritePaths=/opt/promptlab/data
 MemoryMax=900M
 
