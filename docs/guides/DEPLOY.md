@@ -47,6 +47,8 @@ PROMPTLAB_BACKUP_DIRECTORY=/opt/promptlab/backups
 /opt/promptlab/current/deploy/release/release.sh /root/promptlab-<id>.tar.gz
 ```
 
+**注意：备份目录只保留最新 7 份（含发布前备份和手动备份）。** 发布前如要长期保留某份旧备份，先复制到备份目录之外；密集发布会更快挤掉旧备份。
+
 依次：解包 → 通过 `promptlab-backup.service` 做发布前备份（失败则不切换）→ 切换 `current` → 重启 → 90 秒内轮询 `/api/health`。健康检查不过会自动切回上一版本并以非零退出。保留最近 5 个版本。
 
 ## 回滚

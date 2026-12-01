@@ -10,8 +10,9 @@ Group=promptlab
 EnvironmentFile=/etc/promptlab/runtime.env
 # Optional extra env (lab keeps model-test variables here); "-" means it may be absent.
 EnvironmentFile=-/etc/promptlab/deepseek.env
-# Unbraced $JAVA_OPTS is split on whitespace; set it in runtime.env (default heap fits a 2 GiB host).
-Environment=JAVA_OPTS=-Xms128m -Xmx512m -XX:+ExitOnOutOfMemoryError
+# Unbraced $JAVA_OPTS is split on whitespace; quote the whole assignment so systemd keeps every flag.
+# runtime.env may override it (lab uses -Xmx384m).
+Environment="JAVA_OPTS=-Xms128m -Xmx512m -XX:+ExitOnOutOfMemoryError"
 ExecStart=/usr/bin/java $JAVA_OPTS -jar ${PROMPTLAB_JAR}
 SuccessExitStatus=143
 Restart=on-failure
