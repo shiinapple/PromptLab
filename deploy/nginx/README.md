@@ -13,3 +13,11 @@
 针对 `POST /chat/completions`，网关需要接受来自 `https://lab.shiinapple.cn` 的 OPTIONS，返回对应的 `Access-Control-Allow-Origin`、包含 `POST` 的 `Access-Control-Allow-Methods`，以及包含 `authorization, content-type` 的 `Access-Control-Allow-Headers`。普通 JSON、SSE 以及需要让浏览器读取的上游错误响应都需要匹配的 `Access-Control-Allow-Origin`。如果网关按请求 Origin 动态生成响应头，还需正确处理 `Vary: Origin`。若支持 `/models` 列表，另外核对其 GET 与授权头预检。
 
 这些头由模型网关返回。部署 Lab 站点时只配置自身响应头。网关组合在浏览器实测不兼容时，按模型接入契约提供 D0。请求日志保留状态、耗时等运维信息，避免记录鉴权头、Cookie 或正文。
+
+## Lab 站点模板与真实客户端 IP
+
+[lab.conf](lab.conf) 是主机 Nginx 的完整站点模板：80 跳转 HTTPS，静态文件取自 `/opt/promptlab/current/frontend`（与发布脚本的目录布局一致），`/api/` 反代到本机 `127.0.0.1:18080`。
+
+后端的注册/登录限流按客户端 IP 计数。应用只信任来自本机回环地址的 `X-Forwarded-For` 与 `X-Forwarded-Proto`（`server.forward-headers-strategy=native`，`internal-proxies` 只含回环），取最右侧的非回环地址作为客户端 IP。因此 Nginx 必须用 `$proxy_add_x_forwarded_for` 追加真实地址；缺了这行，所有请求都会被算成 127.0.0.1，全站共用一个限流桶。模板另在 `/api/auth/login|register` 上加了 `limit_req`（每 IP 每分钟 30 次，突发 10）作兜底。
+
+应用自身的限额：同一 IP 每分钟登录 60 次、同一邮箱每分钟 8 次；同一 IP 每分钟注册 5 次、每小时 20 次。超限返回 429 `RATE_LIMITED`。

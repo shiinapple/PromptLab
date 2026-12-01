@@ -225,6 +225,24 @@ class M4IntegrationTest {
     }
 
     @Test
+    void registrationLimitUsesForwardedClientAddressFromLocalProxy() throws Exception {
+        String blocked = "203.0.113." + (1 + new java.util.Random().nextInt(200));
+        var statuses = new java.util.ArrayList<Integer>();
+        for (int i = 0; i < 6; i++) statuses.add(registerFrom(blocked));
+        assertEquals(java.util.List.of(201, 201, 201, 201, 201, 429), statuses);
+        assertEquals(201, registerFrom("198.51.100.7"));
+        // A client cannot escape its bucket by prepending a forged address: the proxy appends the real one.
+        assertEquals(429, registerFrom("198.51.100.8, " + blocked));
+    }
+
+    private int registerFrom(String forwardedFor) throws Exception {
+        var anonymous = csrf(null);
+        return send("POST", "/api/auth/register", anonymous.cookie(), anonymous.token(),
+                Map.of("email", "fwd" + UUID.randomUUID() + "@example.test", "password", "correct horse 12345"),
+                Map.of("X-Forwarded-For", forwardedFor)).status;
+    }
+
+    @Test
     void rejectsUnknownDisabledAndWrongPasswordAndLimitsRepeatedAttempts() throws Exception {
         var disabled = createUser();
         var enabled = createUser();
