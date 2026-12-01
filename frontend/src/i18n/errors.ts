@@ -19,6 +19,7 @@ export const apiErrorText: Record<string, Text> = {
   MAIL_DISABLED: { 'zh-CN': '本站暂未开启邮件功能。', en: 'Email is not enabled on this site.' },
   CSRF_INVALID: { 'zh-CN': '本地会话已更新，请重试。', en: 'The session was updated. Try again.' },
   FORBIDDEN: { 'zh-CN': '没有权限执行此操作。', en: 'You do not have permission for this action.' },
+  INVALID_PROBLEM: { 'zh-CN': '题目未通过校验，无法发布。', en: 'The problem did not pass the checks and cannot be published.' },
   RESOURCE_NOT_FOUND: { 'zh-CN': '找不到请求的数据。', en: 'The requested data was not found.' },
   INVALID_CASE: { 'zh-CN': '找不到当前用例。', en: 'The current case was not found.' },
   INVALID_SLOT: { 'zh-CN': 'Prompt 无效，请检查必需变量及文字内容。', en: 'The prompt is invalid. Check the required variables and text.' },

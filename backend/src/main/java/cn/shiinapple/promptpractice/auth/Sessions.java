@@ -128,6 +128,11 @@ public class Sessions {
         return profile(request).userId();
     }
 
+    /** Email of the signed-in account; used for operator allow-lists such as admin access. */
+    public static String email(HttpServletRequest request) {
+        return profile(request).email();
+    }
+
     static Accounts.Profile profile(HttpServletRequest request) {
         return (Accounts.Profile) request.getAttribute(PROFILE);
     }
