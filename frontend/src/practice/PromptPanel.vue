@@ -89,6 +89,11 @@ const promptStyle = computed(() => {
         :title="t(`依次调用模型 ${caseCount} 次`, `Calls the model ${caseCount} times`)" @click="$emit('runAll')">
         {{ t(`运行全部 ${caseCount} 个用例`, `Run all ${caseCount} cases`) }}
       </button>
+      <button v-if="mode === 'D0' && (caseCount ?? 0) > 0" id="manual-all" type="button"
+        :disabled="idle || historical || !!preview.error || busy"
+        :title="t('为每个用例生成运行，并给出一条终端命令', 'Create a run for every case and get one terminal command')" @click="$emit('runAll')">
+        {{ t('终端运行全部用例', 'Run all cases in terminal') }}
+      </button>
     </div>
   </section>
 </template>

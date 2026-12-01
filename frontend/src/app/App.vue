@@ -9,6 +9,7 @@ import ProblemPanel from '../practice/ProblemPanel.vue'
 import PromptPanel from '../practice/PromptPanel.vue'
 import DirectRunSection from '../practice/DirectRunSection.vue'
 import ManualRunSection from '../practice/ManualRunSection.vue'
+import ManualBatchSection from '../practice/ManualBatchSection.vue'
 import CheckList from '../practice/CheckList.vue'
 import ProblemList from '../practice/ProblemList.vue'
 import BatchSummary from '../practice/BatchSummary.vue'
@@ -19,7 +20,7 @@ import HistoryPanel from '../practice/HistoryPanel.vue'
 import LoginForm from '../account/LoginForm.vue'
 import EmailLinks from '../account/EmailLinks.vue'
 import ModelSettings from '../model/ModelSettings.vue'
-import OnboardingBanner from '../guide/OnboardingBanner.vue'
+import GuideDialog from '../guide/GuideDialog.vue'
 import AdminPanel from '../admin/AdminPanel.vue'
 import { isAdmin } from '../admin/adminApi'
 import { dismissGuide, guideDismissed } from '../guide/guide'
@@ -34,6 +35,7 @@ const {
   direct: { text: directText, stage, seconds, pending, save, stop, lastFailure },
   manual: { raw, confirmed, edit, importFile, grade },
   problems, view, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
+  manualBatch, manualPasted, manualError, manualCommand, gradeManualBatch,
   load, selectProblem, showList, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download, progress, batch,
   accountMode, profile, authRequired, conflict, draftSaving, historyRevision, openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
 } = usePractice()
@@ -57,6 +59,14 @@ const guideOpen = ref<boolean>()
 const guideUser = computed(() => (accountMode.value ? profile.value?.userId : undefined))
 const showGuide = computed(() => guideOpen.value ?? (!ready() && !guideDismissed(guideUser.value)))
 watch(guideUser, () => { guideOpen.value = undefined })
+/** 登录后进入；刚注册的新用户先看引导，再进新手教程（第 0 课）。 */
+async function onSignedIn(registered: boolean) {
+  await signedIn()
+  if (!registered) return
+  section.value = 'course'
+  lessonNo.value = 0
+  guideOpen.value = true
+}
 function closeGuide() {
   dismissGuide(guideUser.value)
   guideOpen.value = false
@@ -202,7 +212,7 @@ function startHorizontal(event: PointerEvent) {
     <main class="auth-main">
       <!-- 未登录也要能看到隐私政策和服务条款（注册前必读），并处理邮件里的验证/重置链接。 -->
       <EmailLinks class="auth-card" @verified="onEmailVerified" @password-reset="accountDeleted" />
-      <LoginForm class="auth-card" @signed-in="signedIn" />
+      <LoginForm class="auth-card" @signed-in="onSignedIn" />
     </main>
     <footer class="auth-legal legal-links">
       <a href="#privacy">{{ t('隐私政策', 'Privacy') }}</a>
@@ -301,8 +311,6 @@ function startHorizontal(event: PointerEvent) {
           <div v-if="error" class="feedback error" role="alert" aria-live="assertive">{{ error }}</div>
           <p v-if="notice" class="feedback" role="status">{{ notice }}</p>
           <button v-if="!problems.length && !loading" type="button" @click="load">{{ t('重新加载', 'Reload') }}</button>
-          <OnboardingBanner v-if="showGuide" @configure="settingsOpen = true; guideOpen = false"
-            @use-manual="setMode('D0'); closeGuide()" @close="closeGuide" />
 
           <div v-if="adminOpen" class="bank-list">
             <AdminPanel @close="adminOpen = false" @published="load" />
@@ -349,6 +357,8 @@ function startHorizontal(event: PointerEvent) {
                 <div class="pane-body">
                   <BatchSummary v-if="batch" :items="batch" :running="busy && batch.some(item => item.state === 'running' || item.state === 'waiting')"
                     @open="openRun" @stop="stopBatch" />
+                  <ManualBatchSection v-if="manualBatch" v-model:pasted="manualPasted" :command="manualCommand" :busy="busy" :error="manualError"
+                    @copy-command="copyText(manualCommand, () => t('命令已复制，粘贴到终端运行。', 'Command copied. Paste it into your terminal.'))" @grade="gradeManualBatch" />
 
                   <template v-if="run && hasPractice">
                     <div class="section-heading">
@@ -372,7 +382,7 @@ function startHorizontal(event: PointerEvent) {
                     <DirectRunSection v-if="run.mode === 'DIRECT'" :run="run" :selected-mode="mode" :busy="busy" :error="error"
                       :stage="stage" :seconds="seconds" :unsaved="!!pending" :text="directText" :failure="lastFailure"
                       @stop="stop" @retry-save="action(save)" @use-manual="setMode('D0')" />
-                    <ManualRunSection v-if="run.mode === 'D0' && run.status === 'PENDING'" v-model:confirmed="confirmed"
+                    <ManualRunSection v-if="run.mode === 'D0' && run.status === 'PENDING' && !manualBatch" v-model:confirmed="confirmed"
                       :raw="raw" :busy="busy" @copy-request="copyText(requestJson, () => t('请求已复制。', 'Request copied.'))"
                       @download="download" @import-file="importFile" @edit="edit" @grade="grade" />
                     <template v-if="run.rawOutput !== null">
@@ -401,6 +411,8 @@ function startHorizontal(event: PointerEvent) {
     <Dialog v-if="legal" @close="leaveLegal">
       <LegalPage :kind="legal" />
     </Dialog>
+    <GuideDialog v-if="showGuide" :store="store" :transport="transport" :model-ready="ready()"
+      @saved="syncConnection" @use-manual="setMode('D0')" @close="closeGuide" />
     <Dialog v-if="settingsOpen" :closable="false" @close="closeSettings">
       <div id="model-settings" aria-labelledby="connection-title">
         <ModelSettings :store="store" :transport="transport" @saved="syncConnection" @close="closeSettings" />

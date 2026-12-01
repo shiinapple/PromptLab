@@ -603,6 +603,25 @@ try {
   assert.match(await page("document.querySelector('#run-heading').textContent"), /case-2/)
   console.log('PASS two cases share a draft, freeze separately, and are graded against their own boundaries')
 
+  // 终端运行全部用例：为每个用例各建一条待判题运行，命令里带各自的 runId；粘贴终端输出后一次判题。
+  await clickText('终端运行全部用例')
+  await waitFor("document.querySelector('#manual-command')", 'terminal command created')
+  const manualIds = await page("[...document.querySelector('#manual-command').textContent.matchAll(/\"runId\": \"([^\"]+)\"/g)].map(match => match[1])")
+  assert.equal(manualIds.length, 2)
+  assert.equal(await page("document.querySelector('#batch-summary').textContent.trim()"), '已完成 0/2，通过 0 个。')
+  assert.doesNotMatch(await page("document.querySelector('#manual-command').textContent"), /Bearer [A-Za-z0-9]/)
+  await change('#manual-pasted', 'not json')
+  await clickText('全部判题')
+  await waitFor("document.querySelector('#manual-output-error')", 'invalid paste rejected')
+  await change('#manual-pasted', JSON.stringify([
+    { runId: manualIds[0], rawOutput: fixtures[0].rawOutput },
+    { runId: manualIds[1], rawOutput: case2Fixtures[0].rawOutput },
+  ]))
+  await clickText('全部判题')
+  await waitFor("document.querySelector('#batch-summary')?.textContent.trim() === '已完成 2/2，通过 2 个。'", 'terminal batch graded')
+  for (const id of manualIds) assert.equal((await (await fetch(`${origin}/api/runs/${id}`)).json()).verdict, 'PASSED')
+  console.log('PASS terminal run: one command for every case, one paste grades them all on the server')
+
   await settingsOpen()
   await change('#model-base', primary.origin + '/api')
   await change('#model-id', 'example-model')

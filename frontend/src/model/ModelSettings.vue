@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ConnectionStore, normalizeBase, validKey, validModel } from './connection'
 import { DirectTransport, ModelError } from './direct'
 import { modelMessage, t } from './copy'
+import { MODEL_PRESETS, presetFor } from './presets'
 
-const props = defineProps<{ store: ConnectionStore; transport: DirectTransport }>()
+const props = defineProps<{ store: ConnectionStore; transport: DirectTransport; /** 嵌在引导里时不显示自己的标题栏。 */ embedded?: boolean }>()
 const emit = defineEmits<{ saved: []; close: [] }>()
 const name = ref(props.store.profile?.name ?? '')
 const base = ref(props.store.profile?.base ?? '')
@@ -20,6 +21,17 @@ const busy = ref(false)
 const savedProfile = shallowRef(props.store.profile)
 const savedRemember = ref(props.store.remember)
 let controller: AbortController | undefined
+// 预设：选一个服务商自动填名称和 Base URL；手填的地址若恰好等于某个预设，也会在下拉框回显。
+const presetId = ref(presetFor(props.store.profile?.base ?? '')?.id ?? '')
+const preset = computed(() => MODEL_PRESETS.find(item => item.id === presetId.value))
+function choosePreset() {
+  const chosen = preset.value
+  if (!chosen) return
+  name.value = t(chosen.name[0], chosen.name[1])
+  base.value = chosen.base
+  if (!model.value) model.value = ''
+  editBase()
+}
 
 const endpoint = computed(() => {
   try {
@@ -45,6 +57,35 @@ function editBase() {
   models.value = []
   feedback.value = ''
 }
+
+// 填好 Base URL 和 Key 后自动获取模型列表（本机服务不需要 Key），免去手填 Model ID。
+// 这里直接用输入框里的值请求，不需要先保存；失败只给出提示，仍可手填。
+let autoTimer: ReturnType<typeof setTimeout> | undefined
+async function autoList() {
+  const baseUrl = endpoint.value
+  const secret = key.value.trim() || props.store.getKey(baseUrl)
+  const local = Boolean(preset.value?.local) || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(baseUrl)
+  if (!baseUrl || busy.value || (!secret && !local) || !validKey(secret ?? '')) return
+  if (secret && baseUrl.includes(secret)) return
+  controller = new AbortController()
+  busy.value = true
+  report(t('正在获取模型列表…', 'Loading models…'))
+  try {
+    models.value = await props.transport.list({ base: baseUrl, key: secret ?? '' }, { signal: controller.signal })
+    report(models.value.length ? t('已获取模型列表，从 Model ID 里选一个。', 'Models loaded. Pick one in Model ID.')
+      : t('列表为空，可以手填 Model ID。', 'The list is empty. You can enter a model ID.'))
+  } catch (err) {
+    report([modelMessage(err), t('可以手填 Model ID。', 'You can enter a model ID manually.')].join(' '), true)
+  } finally {
+    controller = undefined
+    busy.value = false
+  }
+}
+watch([endpoint, key], () => {
+  clearTimeout(autoTimer)
+  autoTimer = setTimeout(autoList, 700)
+})
+onBeforeUnmount(() => clearTimeout(autoTimer))
 
 function report(message: string, error = false) {
   feedback.value = message
@@ -143,7 +184,7 @@ onBeforeUnmount(() => controller?.abort())
 
 <template>
   <section class="panel connection" aria-labelledby="connection-title" @keydown.esc="emit('close')">
-    <div class="section-heading">
+    <div v-if="!embedded" class="section-heading">
       <h2 id="connection-title">{{ t('模型连接', 'Model connection') }}</h2>
       <button type="button" @click="emit('close')">{{ t('返回练习', 'Back to practice') }}</button>
     </div>
@@ -152,6 +193,12 @@ onBeforeUnmount(() => controller?.abort())
     <form @submit.prevent="save">
       <fieldset :disabled="busy">
         <div class="connection-fields">
+          <label class="wide">{{ t('常用服务', 'Provider') }}
+            <select id="model-preset" v-model="presetId" @change="choosePreset">
+              <option value="">{{ t('自定义', 'Custom') }}</option>
+              <option v-for="item in MODEL_PRESETS" :key="item.id" :value="item.id">{{ t(item.name[0], item.name[1]) }}</option>
+            </select>
+          </label>
           <label>{{ t('连接名称（可选）', 'Connection name (optional)') }}
             <input id="model-name" v-model="name" type="text" maxlength="80" autocomplete="off">
           </label>
@@ -160,7 +207,9 @@ onBeforeUnmount(() => controller?.abort())
               spellcheck="false" maxlength="2048" required @input="editBase">
           </label>
           <label>Model ID
-            <input id="model-id" v-model="model" type="text" maxlength="256" spellcheck="false" autocomplete="off">
+            <input id="model-id" v-model="model" type="text" maxlength="256" spellcheck="false" autocomplete="off"
+              list="model-options" :placeholder="preset?.model">
+            <datalist id="model-options"><option v-for="id in models" :key="id" :value="id" /></datalist>
           </label>
           <label>{{ t('API Key（可选）', 'API key (optional)') }}
             <input id="model-key" v-model="key" type="password" autocomplete="off" maxlength="4096"
@@ -203,6 +252,7 @@ onBeforeUnmount(() => controller?.abort())
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .connection { margin-bottom: var(--space-5); }
 .connection-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-3); }
+.connection-fields .wide { grid-column: 1 / -1; }
 .connection-fields input, select {
   display: block; width: 100%; color: inherit; font: inherit; padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-line); background: var(--color-field); border-radius: var(--radius-control);

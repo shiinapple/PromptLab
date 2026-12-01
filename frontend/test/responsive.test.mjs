@@ -11,5 +11,5 @@ test('the narrow breakpoint is 768px (48rem) in the query, the tokens registry a
   assert.match(await read('../src/styles/tokens.css'), /断点[^\n]*768px[^\n]*48rem/)
   assert.match(await read('../src/styles/lab.css'), /断点[^\n]*768px[^\n]*48rem/)
   assert.match(await read('../src/styles/lab.css'), /@media \(max-width: 48rem\)/)
-  assert.match(await read('../src/guide/OnboardingBanner.vue'), /@media \(max-width: 48rem\)/)
+  assert.match(await read('../src/guide/GuideDialog.vue'), /@media \(max-width: 48rem\)/)
 })
