@@ -50,6 +50,7 @@ export function checkLabel(check: Check, names: CheckName[] = []): string {
   switch (check.id) {
     case 'json': return t('JSON 语法', 'JSON syntax')
     case 'schema': return t('输出结构', 'Output structure')
+    case 'format': return t('输出格式', 'Output format')
     default: return names.find(name => name.id === check.id)?.label ?? check.id
   }
 }
@@ -85,6 +86,64 @@ export function describeFailure(check: Check): string {
         `${actual.unexpectedCount} more items were not requested`))
       return parts.join(t('。', '. ')) + t('。', '.')
     }
+    case 'ENUM': return t(`${check.path || '/'} 不是允许的取值。`, `${check.path || '/'} is not an allowed value.`)
+    case 'ITEMS': return t(`${check.path || '/'} 的项数为 ${check.actual}，${bounds(check.expected)}。`,
+      `${check.path || '/'} has ${check.actual} items; ${bounds(check.expected)}.`)
+    case 'PATTERN': return t(`${check.path || '/'} 不符合要求的格式。`, `${check.path || '/'} does not match the required format.`)
+    case 'PATTERN_LIMIT': return t('格式检查超出计算上限，按不通过处理。', 'The format check hit its computation limit and counts as failed.')
+    case 'NOT_EQUAL': return t(`${check.path || '正文'} 应为 ${show(check.expected)}，实际为 ${show(check.actual)}。`,
+      `${check.path || 'Output'} should be ${show(check.expected)}, found ${show(check.actual)}.`)
+    case 'NOT_ONE_OF': return t(`${check.path || '正文'} 应为 ${list(check.expected)} 之一，实际为 ${show(check.actual)}。`,
+      `${check.path || 'Output'} should be one of ${list(check.expected)}, found ${show(check.actual)}.`)
+    case 'SET_MISMATCH': {
+      const missing = (check.expected as { missing?: unknown[] }).missing ?? []
+      const unexpected = (check.actual as { unexpected?: unknown[] }).unexpected ?? []
+      const parts = []
+      if (missing.length) parts.push(t(`缺少 ${list(missing)}`, `Missing ${list(missing)}`))
+      if (unexpected.length) parts.push(t(`多出 ${list(unexpected)}`, `Unexpected ${list(unexpected)}`))
+      return (parts.join(t('；', '; ')) || t('集合不一致', 'The sets differ')) + t('。', '.')
+    }
+    case 'MISSING_TEXT': return t(`缺少内容：${list(check.expected)}。`, `Missing text: ${list(check.expected)}.`)
+    case 'FORBIDDEN_TEXT': return t(`不应出现：${list(check.actual)}。`, `Must not contain: ${list(check.actual)}.`)
+    case 'LENGTH': {
+      const expected = check.expected as { unit?: string; min?: number; max?: number }
+      const unit = lengthUnit(expected.unit)
+      return typeof check.actual === 'number'
+        ? t(`${check.path || '正文'} 为 ${check.actual} ${unit}，${bounds(expected)}。`,
+          `${check.path || 'Output'} has ${check.actual} ${unit}; ${bounds(expected)}.`)
+        : t(`${check.path || '正文'} 无法按${unit}计数。`, `${check.path || 'Output'} cannot be counted in ${unit}.`)
+    }
+    case 'RANGE': return t(`${check.path || '/'} 为 ${show(check.actual)}，${bounds(check.expected)}。`,
+      `${check.path || '/'} is ${show(check.actual)}; ${bounds(check.expected)}.`)
+    case 'FENCE_STRIPPED': return t('正文被 Markdown 代码块包裹，已去掉后判题。下次可要求模型直接输出 JSON。',
+      'The output was wrapped in a Markdown code block, which was removed before grading. Ask for bare JSON next time.')
     default: return check.path
+  }
+}
+
+function show(value: unknown): string {
+  if (value === undefined || (typeof value === 'object' && value !== null && !Array.isArray(value) && !Object.keys(value).length)) {
+    return t('（缺失）', '(missing)')
+  }
+  return JSON.stringify(value)
+}
+
+function list(value: unknown): string {
+  return Array.isArray(value) ? value.map(show).join(t('、', ', ')) : show(value)
+}
+
+function bounds(value: unknown): string {
+  const { min, max } = (value ?? {}) as { min?: number; max?: number }
+  if (min !== undefined && max !== undefined) return t(`要求 ${min} 至 ${max}`, `expected ${min} to ${max}`)
+  if (min !== undefined) return t(`要求至少 ${min}`, `expected at least ${min}`)
+  return t(`要求至多 ${max}`, `expected at most ${max}`)
+}
+
+function lengthUnit(unit: string | undefined): string {
+  switch (unit) {
+    case 'words': return t('词', 'words')
+    case 'lines': return t('行', 'lines')
+    case 'items': return t('项', 'items')
+    default: return t('字符', 'characters')
   }
 }

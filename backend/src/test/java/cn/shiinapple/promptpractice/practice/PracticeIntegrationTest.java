@@ -104,6 +104,8 @@ class PracticeIntegrationTest {
         var result = complete(id, raw);
         assertThat(result.status()).isEqualTo(200);
         assertThat(result.body().path("verdict").stringValue()).isEqualTo("PASSED");
+        assertThat(result.body().path("score").intValue()).isEqualTo(100);
+        assertThat(result.body().path("references").isNull()).isTrue();
         assertThat(complete(id, raw).body()).isEqualTo(result.body());
         assertThat(complete(id, raw.strip()).status()).isEqualTo(409);
         var reloaded = get("/api/runs/" + id).body();

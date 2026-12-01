@@ -69,6 +69,24 @@ test('business check names come from the problem data, not the frontend', () => 
     '有重复的键：6 项中只有 5 个不同的值。')
 })
 
+test('judge v2 failure codes have generic descriptions', () => {
+  setLocale('zh-CN', { persist: false })
+  const base = { id: 'x', path: '/label', status: 'FAIL', expected: null, actual: null }
+  assert.equal(describeFailure({ ...base, code: 'NOT_EQUAL', expected: 'bug', actual: 'feature' }),
+    '/label 应为 "bug"，实际为 "feature"。')
+  assert.equal(describeFailure({ ...base, code: 'NOT_EQUAL', expected: 'bug', actual: {} }), '/label 应为 "bug"，实际为 （缺失）。')
+  assert.equal(describeFailure({ ...base, code: 'SET_MISMATCH', expected: { missing: ['a'] }, actual: { unexpected: ['c'] } }),
+    '缺少 "a"；多出 "c"。')
+  assert.equal(describeFailure({ ...base, path: '', code: 'LENGTH', expected: { unit: 'words', max: 3 }, actual: 5 }),
+    '正文 为 5 词，要求至多 3。')
+  assert.equal(describeFailure({ ...base, code: 'MISSING_TEXT', expected: ['月港'] }), '缺少内容："月港"。')
+  setLocale('en', { persist: false })
+  assert.equal(describeFailure({ ...base, code: 'RANGE', expected: { min: 0, max: 10 }, actual: 12 }),
+    '/label is 12; expected 0 to 10.')
+  assert.equal(checkLabel({ ...base, id: 'format', status: 'WARN', code: 'FENCE_STRIPPED' }), 'Output format')
+  setLocale('zh-CN', { persist: false })
+})
+
 test('t() returns the text for the active locale only', () => {
   setLocale('zh-CN', { persist: false })
   assert.equal(t('中', 'EN'), '中')

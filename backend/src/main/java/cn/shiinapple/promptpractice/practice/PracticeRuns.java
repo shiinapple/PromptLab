@@ -180,13 +180,17 @@ public class PracticeRuns implements ApplicationRunner {
                 throw new IllegalStateException("Run problem snapshot unavailable");
             }
             try {
-                grade = judge.judge(intent.rawOutput(), pack.schema(), problemCase.assertions());
+                grade = judge.judge(intent.rawOutput(), JudgeService.OutputMode.of(pack.problem()), pack.schema(),
+                        problemCase.assertions(), problemCase.definition().path("references"));
             } catch (JudgeService.OutputLimit limit) {
                 throw new PracticeError(413, "PAYLOAD_TOO_LARGE");
             }
         }
         String verdict = grade == null ? null : grade.verdict();
         String checks = grade == null ? null : JSON.writeValueAsString(grade.checks());
+        Integer score = grade == null ? null : grade.score();
+        String references = grade == null || grade.references().isEmpty() ? null
+                : JSON.writeValueAsString(grade.references());
         String reported = intent.reported().isEmpty() ? null : JSON.writeValueAsString(intent.reported());
         return write.execute(() -> {
             // SqliteWrites has acquired the write reservation before this clock read.
@@ -194,11 +198,11 @@ public class PracticeRuns implements ApplicationRunner {
             int updated = jdbc.sql("""
                     UPDATE runs SET status = :status, result_digest = :digest, raw_output = :raw,
                       reported_meta_json = :meta, failure_code = :failureCode, verdict = :verdict,
-                      checks_json = :checks, finished_at = :now
+                      checks_json = :checks, score = :score, references_json = :references, finished_at = :now
                     WHERE id = :id AND user_id = :owner AND status = 'PENDING' AND expires_at > :now
                     """).param("status", intent.status()).param("digest", digest).param("raw", intent.rawOutput())
                     .param("meta", reported).param("failureCode", intent.failureCode()).param("verdict", verdict)
-                    .param("checks", checks).param("now", now).param("id", id).param("owner", owner).update();
+                    .param("checks", checks).param("score", score).param("references", references).param("now", now).param("id", id).param("owner", owner).update();
             Stored winner = byId(owner, id);
             return updated == 1 ? winner.view(now) : existingResult(winner, digest, now);
         });
@@ -234,7 +238,8 @@ public class PracticeRuns implements ApplicationRunner {
                 rs.getString("create_digest"), rs.getString("result_digest"), rs.getLong("created_at"),
                 rs.getLong("expires_at"), rs.getObject("finished_at") == null ? null : rs.getLong("finished_at"),
                 json(rs, "messages_json"), json(rs, "request_params_json"), rs.getString("raw_output"),
-                rs.getString("verdict"), json(rs, "checks_json"), json(rs, "reported_meta_json"), rs.getString("failure_code"));
+                rs.getString("verdict"), json(rs, "checks_json"), json(rs, "reported_meta_json"), rs.getString("failure_code"),
+                rs.getObject("score") == null ? null : rs.getInt("score"), json(rs, "references_json"));
     }
 
     private static JsonNode json(ResultSet rs, String column) throws SQLException {
@@ -263,7 +268,8 @@ public class PracticeRuns implements ApplicationRunner {
 
     record Run(String runId, String problemId, int version, String caseId, String mode, String status,
             String createdAt, String expiresAt, String finishedAt, JsonNode messages, JsonNode requestParams,
-            String rawOutput, String verdict, JsonNode checks, JsonNode reported, String failureCode) {
+            String rawOutput, String verdict, JsonNode checks, JsonNode reported, String failureCode,
+            Integer score, JsonNode references) {
         @Override
         public String toString() {
             // MVC debug logging must not render the Prompt or model output.
@@ -273,12 +279,13 @@ public class PracticeRuns implements ApplicationRunner {
 
     private record Stored(String id, String problemId, int version, String caseId, String contentHash, String mode,
             String status, String createDigest, String resultDigest, long createdAt, long expiresAt, Long finishedAt,
-            JsonNode messages, JsonNode params, String raw, String verdict, JsonNode checks, JsonNode reported, String failure) {
+            JsonNode messages, JsonNode params, String raw, String verdict, JsonNode checks, JsonNode reported, String failure,
+            Integer score, JsonNode references) {
         Run view(long now) {
             boolean expired = "PENDING".equals(status) && expiresAt <= now;
             String finished = expired ? instant(expiresAt) : finishedAt == null ? null : instant(finishedAt);
             return new Run(id, problemId, version, caseId, mode, expired ? "EXPIRED" : status, instant(createdAt),
-                    instant(expiresAt), finished, messages, params, raw, verdict, checks, reported, failure);
+                    instant(expiresAt), finished, messages, params, raw, verdict, checks, reported, failure, score, references);
         }
 
         private static String instant(long timestamp) {
