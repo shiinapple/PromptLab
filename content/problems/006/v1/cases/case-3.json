@@ -1,0 +1,30 @@
+{
+  "caseId": "case-3",
+  "inputLocale": "en",
+  "variables": {
+    "ticket": "How do I change the email address on my account?"
+  },
+  "assertions": [
+    {
+      "id": "category",
+      "op": "equals",
+      "path": "/category",
+      "expected": "question",
+      "weight": 2,
+      "label": {
+        "zh-CN": "分类",
+        "en": "Category"
+      }
+    },
+    {
+      "id": "priority",
+      "op": "equals",
+      "path": "/priority",
+      "expected": "low",
+      "label": {
+        "zh-CN": "优先级",
+        "en": "Priority"
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+[
+  {
+    "id": "ok",
+    "rawOutput": "{\"category\": \"feature\", \"priority\": \"low\"}",
+    "verdict": "PASSED",
+    "failedCheckIds": [],
+    "score": 100
+  },
+  {
+    "id": "fenced",
+    "rawOutput": "```json\n{\"category\": \"feature\", \"priority\": \"low\"}\n```",
+    "verdict": "PASSED",
+    "failedCheckIds": [],
+    "score": 100
+  },
+  {
+    "id": "wrong-priority",
+    "rawOutput": "{\"category\": \"feature\", \"priority\": \"high\"}",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "priority"
+    ],
+    "score": 67
+  },
+  {
+    "id": "wrong-category",
+    "rawOutput": "{\"category\": \"bug\", \"priority\": \"low\"}",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "category"
+    ],
+    "score": 33
+  },
+  {
+    "id": "unknown-label",
+    "rawOutput": "{\"category\": \"complaint\", \"priority\": \"low\"}",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  },
+  {
+    "id": "explained",
+    "rawOutput": "分类是 bug，优先级 high。",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  }
+]

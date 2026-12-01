@@ -1,0 +1,7 @@
+{
+  "title": "工单分类",
+  "description": "编写 System Prompt，让模型给用户工单打标签，返回 JSON 对象：category 取 bug、feature、question 之一；priority 取 high 或 low。影响所有用户或有明确截止时间的问题算 high，其余算 low。本题是入门题，正文被一个 ```json 代码块包裹也能判题，但会提示你下次直接输出 JSON。分类权重为 2，优先级为 1，答对一部分会得到部分分数。",
+  "defaultSlots": {
+    "system": "你是客服助手，请判断下面工单的类型和优先级。"
+  }
+}

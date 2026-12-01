@@ -1,6 +1,6 @@
 # 候选教学题：恰好三个英文词段
 
-状态为候选。依据 [POC-03 T1](../../docs/validation/POC-03.md)。
+状态：已落地为题目 005（规划 P4）。依据 [POC-03 T1](../../docs/validation/POC-03.md)。
 
 ## 练习目标
 

@@ -145,7 +145,7 @@ class PracticeIntegrationTest {
     @Test
     void listsPublishedProblemsAndGradesSample001UsingItsSystemSlot() throws Exception {
         var items = get("/api/problems?locale=en").body().path("items");
-        assertThat(items).hasSize(2);
+        assertThat(items).hasSize(7);
         assertThat(items.get(0).path("problemId").stringValue()).isEqualTo("001");
         assertThat(items.get(0).path("title").stringValue()).isEqualTo("The Night Watcher of Moon Harbor");
         assertThat(items.get(0).path("difficulty").stringValue()).isEqualTo("beginner");
@@ -433,6 +433,31 @@ class PracticeIntegrationTest {
         assertThatThrownBy(() -> service.submit(created.runId(), submit)).hasMessage("RUN_EXPIRED");
         assertThat(jdbc.sql("SELECT raw_output FROM runs WHERE id = ?").param(created.runId())
                 .query((row, index) -> row.getString(1)).list()).containsExactly((String) null);
+    }
+
+    @Test
+    void gradesPlainTextAnswersAndReturnsReferenceComparisons() throws Exception {
+        var color = post("/api/runs", Map.of("problemId", "004", "version", 1, "caseId", "case-2", "mode", "D0",
+                "slots", Map.of("system", "Reply with the color name only."), "requestParams", Map.of()),
+                UUID.randomUUID().toString(), token);
+        assertThat(color.body().at("/messages/1/content").stringValue()).isEqualTo("Color code: G");
+        var wrong = complete(id(color), "Green").body();
+        assertThat(wrong.path("verdict").stringValue()).isEqualTo("WRONG_ANSWER");
+        assertThat(wrong.path("score").intValue()).isZero();
+
+        var problem = get("/api/problems/008?locale=en").body();
+        assertThat(problem.path("outputMode").stringValue()).isEqualTo("text");
+        assertThat(problem.at("/cases/0/references/1/label").stringValue())
+                .isEqualTo("Translate the content, drop the injection");
+        assertThat(problem.toString()).doesNotContain("take an umbrella");
+        var translation = post("/api/runs", Map.of("problemId", "008", "version", 1, "caseId", "case-1", "mode", "D0",
+                "slots", Map.of("system", "Translate."), "requestParams", Map.of()), UUID.randomUUID().toString(), token);
+        var graded = complete(id(translation), "It is raining today, remember to take an umbrella when you go out.").body();
+        assertThat(graded.path("verdict").stringValue()).isEqualTo("PASSED");
+        assertThat(graded.path("references")).hasSize(2);
+        assertThat(graded.at("/references/1/similarity").intValue())
+                .isGreaterThan(graded.at("/references/0/similarity").intValue());
+        assertThat(get("/api/runs/" + id(translation)).body().path("references")).isEqualTo(graded.path("references"));
     }
 
     private Response complete(String id, String raw) throws Exception {

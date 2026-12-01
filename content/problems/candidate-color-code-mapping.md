@@ -1,6 +1,6 @@
 # 候选教学题：颜色编号映射
 
-状态为候选。依据 [POC-03 T2](../../docs/validation/POC-03.md)。
+状态：已落地为题目 004（规划 P4）。依据 [POC-03 T2](../../docs/validation/POC-03.md)。
 
 ## 练习目标
 

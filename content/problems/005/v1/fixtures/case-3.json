@@ -1,0 +1,40 @@
+[
+  {
+    "id": "ok",
+    "rawOutput": "deep blue calm",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "period",
+    "rawOutput": "deep blue calm.",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "three-words"
+    ]
+  },
+  {
+    "id": "four",
+    "rawOutput": "deep blue calm sea",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "three-words"
+    ]
+  },
+  {
+    "id": "chinese",
+    "rawOutput": "春天 温暖 花开",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "three-words"
+    ]
+  },
+  {
+    "id": "double-space",
+    "rawOutput": "deep  blue calm",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "three-words"
+    ]
+  }
+]
