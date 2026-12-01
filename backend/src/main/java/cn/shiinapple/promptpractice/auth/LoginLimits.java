@@ -8,6 +8,7 @@ import java.util.concurrent.Semaphore;
 import cn.shiinapple.promptpractice.practice.PracticeError;
 import org.springframework.stereotype.Component;
 
+/** 进程内的固定窗口限频：登录、注册（每分钟和每小时）和邮件链接各自独立计数。 */
 @Component
 class LoginLimits {
     private static final long MINUTE = Duration.ofMinutes(1).toNanos();
@@ -17,6 +18,7 @@ class LoginLimits {
     private final Map<String, Attempts> emails = new HashMap<>();
     private final Map<String, Attempts> registrations = new HashMap<>();
     private final Map<String, Attempts> hourlyRegistrations = new HashMap<>();
+    private final Map<String, Attempts> emailLinks = new HashMap<>();
     private final Semaphore workers = new Semaphore(2);
 
     String authenticate(Accounts accounts, String source, String email, String password) {
@@ -34,6 +36,11 @@ class LoginLimits {
         long now = System.nanoTime();
         count(hourlyRegistrations, source, 20, HOUR, now);
         count(registrations, source, 5, MINUTE, now);
+    }
+
+    /** Requests that send mail or redeem an emailed link, per source address. */
+    synchronized void emailLink(String source) {
+        count(emailLinks, source, 10, MINUTE, System.nanoTime());
     }
 
     private synchronized void reserve(String source, String email) {

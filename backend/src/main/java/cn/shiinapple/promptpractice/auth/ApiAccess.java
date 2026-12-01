@@ -1,5 +1,7 @@
 package cn.shiinapple.promptpractice.auth;
 
+import java.util.Set;
+
 import cn.shiinapple.promptpractice.practice.PracticeController;
 import cn.shiinapple.promptpractice.practice.PracticeError;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,6 +15,10 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration(proxyBeanMethods = false)
 class ApiAccess implements WebMvcConfigurer {
+    private static final Set<String> PUBLIC_READS = Set.of("/api/health", "/api/auth/csrf", "/api/auth/options");
+    /** Anonymous but CSRF-protected: the session cookie comes from GET /api/auth/csrf. */
+    private static final Set<String> PUBLIC_WRITES = Set.of("/api/auth/login", "/api/auth/register",
+            "/api/auth/email/verify", "/api/auth/password/forgot", "/api/auth/password/reset");
     private final Environment environment;
     private final Sessions sessions;
 
@@ -31,12 +37,11 @@ class ApiAccess implements WebMvcConfigurer {
                 String path = request.getServletPath();
                 String verb = request.getMethod();
                 boolean safe = "GET".equals(verb) || "HEAD".equals(verb);
-                if (("/api/health".equals(path) || "/api/auth/csrf".equals(path)) && safe) return true;
+                if (PUBLIC_READS.contains(path) && safe) return true;
                 if (environment.matchesProfiles("local-practice") && method.getBeanType() == PracticeController.class) {
                     return true;
                 }
-                boolean login = ("/api/auth/login".equals(path) || "/api/auth/register".equals(path))
-                        && "POST".equals(verb);
+                boolean login = PUBLIC_WRITES.contains(path) && "POST".equals(verb);
                 if (!login) sessions.requireActive(request);
                 if (!safe) sessions.verifyCsrf(request);
                 if ("cross-site".equals(request.getHeader("Sec-Fetch-Site"))) {

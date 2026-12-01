@@ -1,7 +1,7 @@
 import { getJson as getJsonPublic, post, refreshCsrf, send, useLocalCsrf } from './api'
 import type { Locale } from '../i18n/locale'
 
-export type Profile = { userId: string; email: string }
+export type Profile = { userId: string; email: string; emailVerified: boolean }
 export type DraftSlots = Record<string, string>
 export type Draft = {
   problemId: string
@@ -49,9 +49,22 @@ export async function login(email: string, password: string) {
   refreshCsrf()
 }
 
-/** 邮箱注册：不发送验证邮件，成功后服务端直接建立会话。 */
+/** 邮箱注册：成功后服务端直接建立会话；启用邮件时同时发送验证邮件（验证不影响使用）。 */
 export async function register(email: string, password: string) {
   await post<void>('/api/auth/register', { email, password })
+  refreshCsrf()
+}
+
+/** 服务端是否启用了邮件（邮箱验证与找回密码）。读取失败时按未启用处理。 */
+export const authOptions = () => getJsonPublic<{ mail: boolean }>('/api/auth/options').catch(() => ({ mail: false }))
+export const verifyEmail = (token: string) => post<void>('/api/auth/email/verify', { token })
+export const resendVerification = () => post<void>('/api/auth/email/resend', {})
+/** 无论邮箱是否注册都返回成功，避免泄露注册情况。 */
+export const forgotPassword = (email: string) => post<void>('/api/auth/password/forgot', { email })
+
+/** 重置成功后服务端会撤销该账号所有会话，需要重新登录。 */
+export async function resetPassword(token: string, password: string) {
+  await post<void>('/api/auth/password/reset', { token, password })
   refreshCsrf()
 }
 

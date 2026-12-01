@@ -42,6 +42,7 @@ npm run dev
 |---|---|---|
 | 后端监听端口及 Vite 代理目标端口 | `18080` | 在两个终端设置相同的 `PROMPT_PRACTICE_API_PORT` |
 | SQLite 文件路径 | 从后端工作目录解析 `./data/prompt-practice.sqlite3` | 在后端终端设置 `PROMPT_PRACTICE_DB_PATH`。启动时创建父目录并执行 Flyway 迁移 |
+| 邮件（邮箱验证、找回密码） | 关闭 | 设置 `PROMPT_PRACTICE_MAIL_ENABLED=true`、`PROMPT_PRACTICE_MAIL_FROM`、`PROMPT_PRACTICE_PUBLIC_URL`（邮件链接指向的站点地址）以及 Spring 的 `SPRING_MAIL_HOST`、`SPRING_MAIL_PORT`、`SPRING_MAIL_USERNAME`、`SPRING_MAIL_PASSWORD`（STARTTLS 用 `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true`）。启用但缺少配置时启动失败；关闭时站点照常可用，只是不显示找回密码 |
 
 `local-practice` 显式启用本机练习主体和 D0 API，仅在本地开发时启用。后端与 Vite 默认都绑定 `127.0.0.1`。一个库文件由一个应用实例负责启动迁移。SQLite 文件及 WAL、SHM 会留在本地数据目录。
 

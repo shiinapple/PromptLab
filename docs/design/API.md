@@ -14,8 +14,16 @@
 | M1 | GET /api/runs/{runId} | 本人快照与状态，已判题时含原文、verdict 和 checks。 |
 | M4 | GET /api/auth/csrf | 同源返回 token 与 headerName，允许匿名初始化会话。 |
 | M4 | POST /api/auth/login；POST /api/auth/logout | 登录接收 email、password，成功 204；退出使会话失效并返回 204。两者校验 CSRF。 |
-| M7 | POST /api/auth/register | 邮箱与密码注册（密码 12–256 字符），不发验证邮件；成功 201 并直接建立会话。校验 CSRF，按来源 IP 每分钟 5 次限频；非法输入 400 `INVALID_REGISTRATION`，邮箱已存在 409 `EMAIL_ALREADY_EXISTS`。 |
-| M4 | GET /api/me | 用户标识、显示信息。无有效会话返回 401。 |
+| M7 | POST /api/auth/register | 邮箱与密码注册（密码 12–256 字符）；启用邮件时异步发送验证邮件，验证不影响使用；成功 201 并直接建立会话。校验 CSRF，按来源 IP 每分钟 5 次限频；非法输入 400 `INVALID_REGISTRATION`，邮箱已存在 409 `EMAIL_ALREADY_EXISTS`。 |
+| M4 | GET /api/me | 用户标识、显示信息与 `emailVerified`。无有效会话返回 401。 |
+| 邮件 | GET /api/auth/options | 匿名可读，返回 `{ "mail": boolean }`，前端据此显示“忘记密码”和验证提示。 |
+| 邮件 | POST /api/auth/email/verify | 匿名可调，正文 `{ token }`，成功 204；无效、已用或过期 400 `TOKEN_INVALID`。 |
+| 邮件 | POST /api/auth/email/resend | 需登录，202；已验证或 60 秒内已发过则不再发送。 |
+| 邮件 | POST /api/auth/password/forgot | 匿名可调，正文 `{ email }`，始终 202，不暴露邮箱是否注册；同一账号 60 秒内最多一封。 |
+| 邮件 | POST /api/auth/password/reset | 匿名可调，正文 `{ token, password }`，成功 204 并撤销该账号全部会话（需重新登录），同时视为邮箱已验证；密码不合规 400 `INVALID_PASSWORD`（不消耗链接），链接无效 400 `TOKEN_INVALID`。 |
+
+邮件相关端点都校验 CSRF，按来源 IP 共享每分钟 10 次限频（429 `RATE_LIMITED`）；邮件未启用时返回 404 `MAIL_DISABLED`。链接为 `<public-url>/#verify=<token>` 或 `#reset=<token>`：令牌放在片段里，不进服务器和 Nginx 日志，前端读取后立即从地址栏移除。令牌 32 字节随机数，库里只存 SHA-256；验证链接 24 小时、重置链接 30 分钟有效，单次使用，新链接替换同类旧链接。
+
 | M4 | GET/PATCH /api/settings | 读取或更新 locale 与允许的编辑器偏好。`locale` 仅接受 `zh-CN` 或 `en`，其他值（含非字符串）返回 400 `INVALID_LOCALE`。PATCH 返回保存后的记录。 |
 | M4 | GET/PUT /api/problems/{problemId}/draft | GET 可带 version，缺省取当前版，无草稿返回 `draft: null`。PUT 明确 version、caseId、slots、revision，创建返回 201，更新 200。旧版草稿可读取并复制到当前版。 |
 | M4 | GET /api/problems/{problemId}/runs | 本人跨版本历史，按时间倒序分页，列表只含摘要。 |

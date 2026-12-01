@@ -12,17 +12,35 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
 
+/**
+ * 账号相关接口：CSRF 初始化、登录 / 注册 / 退出、当前用户，以及邮箱验证和找回密码。
+ * 访问控制（哪些路径允许匿名）在 {@link ApiAccess} 中统一配置。
+ */
 @RestController
 class AuthController {
+    /** 账号类请求正文都很小，统一上限。 */
+    private static final int BODY_LIMIT = 8192;
+    /** 邮件令牌是 43 字符的 base64url，留出余量。 */
+    private static final int TOKEN_LIMIT = 256;
+
     private final Accounts accounts;
     private final Sessions sessions;
     private final LoginLimits limits;
+    private final EmailFlows mail;
 
-    AuthController(Accounts accounts, Sessions sessions, LoginLimits limits) {
+    AuthController(Accounts accounts, Sessions sessions, LoginLimits limits, EmailFlows email) {
         this.accounts = accounts;
         this.sessions = sessions;
         this.limits = limits;
+        this.mail = email;
+    }
+
+    /** 前端据此决定是否显示“忘记密码”和未验证提示。 */
+    @GetMapping("/api/auth/options")
+    Options options() {
+        return new Options(mail.enabled());
     }
 
     @GetMapping("/api/auth/csrf")
@@ -54,8 +72,46 @@ class AuthController {
         } catch (IllegalArgumentException invalid) {
             throw new PracticeError(400, "INVALID_REGISTRATION");
         }
+        if (mail.enabled()) mail.sendVerification(id);
         sessions.login(request, id);
         return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).build();
+    }
+
+    // ---- 邮箱验证与找回密码：业务逻辑在 EmailFlows，这里只做输入解析和限频 ----
+
+    /** 打开验证链接后调用；不要求登录，链接可能在另一个浏览器打开。 */
+    @PostMapping(path = "/api/auth/email/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> verifyEmail(HttpServletRequest request) throws IOException {
+        var body = readFields(request, "token");
+        limits.emailLink(request.getRemoteAddr());
+        mail.verify(ApiInput.string(body.path("token"), TOKEN_LIMIT));
+        return noContent();
+    }
+
+    /** 已登录用户重新发送验证邮件。 */
+    @PostMapping("/api/auth/email/resend")
+    ResponseEntity<Void> resendVerification(HttpServletRequest request) {
+        limits.emailLink(request.getRemoteAddr());
+        mail.sendVerification(Sessions.owner(request));
+        return accepted();
+    }
+
+    /** 申请重置链接；无论邮箱是否注册都返回 202。 */
+    @PostMapping(path = "/api/auth/password/forgot", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> forgotPassword(HttpServletRequest request) throws IOException {
+        var body = readFields(request, "email");
+        limits.emailLink(request.getRemoteAddr());
+        mail.requestReset(ApiInput.string(body.path("email"), 1024));
+        return accepted();
+    }
+
+    /** 用重置链接设置新密码。 */
+    @PostMapping(path = "/api/auth/password/reset", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> resetPassword(HttpServletRequest request) throws IOException {
+        var body = readFields(request, "token", "password");
+        limits.emailLink(request.getRemoteAddr());
+        mail.resetPassword(ApiInput.string(body.path("token"), TOKEN_LIMIT), ApiInput.string(body.path("password"), 1024));
+        return noContent();
     }
 
     @PostMapping("/api/auth/logout")
@@ -68,6 +124,23 @@ class AuthController {
     Accounts.Profile me(HttpServletRequest request) {
         return Sessions.profile(request);
     }
+    /** 读取 JSON 正文并拒绝未列出的字段。 */
+    private static JsonNode readFields(HttpServletRequest request, String... allowed) throws IOException {
+        var body = ApiInput.read(request, BODY_LIMIT);
+        ApiInput.fields(body, Set.of(allowed));
+        return body;
+    }
+
+    private static ResponseEntity<Void> noContent() {
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private static ResponseEntity<Void> accepted() {
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
+    }
+
+    record Options(boolean mail) {}
+
     record Csrf(String token, String headerName) {
         @Override
         public String toString() {
