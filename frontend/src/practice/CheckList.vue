@@ -8,10 +8,10 @@ defineProps<{ checks: Check[]; names?: CheckName[] }>()
 
 <template>
   <ul class="checks">
-    <li v-for="check in checks" :key="check.id" :class="{ 'field-error': check.status === 'FAIL' }">
+    <li v-for="check in checks" :key="check.id" :class="{ 'field-error': check.status === 'FAIL', warning: check.status === 'WARN' }">
       <strong>{{ checkLabel(check, names) }}</strong>
       <span>
-        <span aria-hidden="true">{{ check.status === 'PASS' ? '✓' : '✕' }}</span>
+        <span aria-hidden="true">{{ check.status === 'PASS' ? '✓' : check.status === 'WARN' ? '!' : '✕' }}</span>
         {{ check.status === 'PASS' ? t('通过', 'Passed') : describeFailure(check) }}
       </span>
     </li>

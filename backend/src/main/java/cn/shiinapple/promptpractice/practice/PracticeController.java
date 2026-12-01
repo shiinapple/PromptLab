@@ -78,7 +78,7 @@ public class PracticeController {
         var published = catalog.readPublished(id, problemVersion(version));
         var pack = published.pack();
         var text = pack.translations().get(locale);
-        return ok(Map.of(
+        return ok(ordered(
                 "problemId", pack.problemId(), "version", pack.version(), "publishedVersion", published.publishedVersion(),
                 "locale", locale,
                 "title", text.path("title"), "description", text.path("description"),
@@ -88,7 +88,27 @@ public class PracticeController {
                         "caseId", item.caseId(), "inputLocale", item.definition().path("inputLocale"),
                         "variables", item.variables(),
                         "grading", item.assertions().isEmpty() ? "STRUCTURE_ONLY" : "RULES",
-                        "checks", checkLabels(item.assertions(), locale))).toList()));
+                        "checks", checkLabels(item.assertions(), locale),
+                        "references", referenceLabels(item.definition().path("references"), locale))).toList(),
+                "outputMode", pack.problem().path("output").path("mode").stringValue("json")));
+    }
+
+    private static Map<String, Object> ordered(Object... pairs) {
+        var map = new LinkedHashMap<String, Object>();
+        for (int index = 0; index < pairs.length; index += 2) map.put((String) pairs[index], pairs[index + 1]);
+        return map;
+    }
+
+    // Reference content is only revealed with a judged run; the problem page lists names.
+    private static List<Map<String, String>> referenceLabels(JsonNode references, String locale) {
+        var labels = new ArrayList<Map<String, String>>();
+        for (JsonNode reference : references) {
+            var label = new LinkedHashMap<String, String>();
+            label.put("id", reference.path("id").stringValue());
+            label.put("label", reference.path("label").path(locale).stringValue());
+            labels.add(label);
+        }
+        return labels;
     }
 
     private static List<Map<String, String>> checkLabels(JsonNode assertions, String locale) {

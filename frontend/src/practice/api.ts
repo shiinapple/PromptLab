@@ -29,9 +29,13 @@ export type ProblemCase = {
   grading: Grading
   variables: Record<string, string>
   checks?: CheckName[]
+  references?: CheckName[]
 }
 
-export type Check = { id: string; path: string; status: 'PASS' | 'FAIL'; code: string; expected: unknown; actual: unknown }
+/** 参考答案的相似度只是学习参考，不影响判定。 */
+export type ReferenceMatch = { id: string; output: string; similarity: number }
+
+export type Check = { id: string; path: string; status: 'PASS' | 'FAIL' | 'WARN'; code: string; expected: unknown; actual: unknown }
 export type RunMode = 'D0' | 'DIRECT'
 export type RunFailure = 'TIMEOUT' | 'UPSTREAM_ERROR' | 'TRUNCATED' | 'PROTOCOL_ERROR'
 export type DirectReport = { modelId: string; finishReason: 'stop'; durationMs: number }
@@ -48,6 +52,8 @@ export type Run = {
   rawOutput: string | null
   verdict: 'PASSED' | 'FORMAT_ERROR' | 'WRONG_ANSWER' | null
   checks: Check[] | null
+  score?: number | null
+  references?: ReferenceMatch[] | null
   reported: DirectReport | null
   failureCode: RunFailure | null
 }

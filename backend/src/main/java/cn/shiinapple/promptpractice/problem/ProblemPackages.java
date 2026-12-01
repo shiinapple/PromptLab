@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
+import cn.shiinapple.promptpractice.judge.Rules;
 import org.springframework.core.io.ResourceLoader;
 
 import tools.jackson.core.StreamReadFeature;
@@ -25,7 +26,7 @@ public class ProblemPackages {
     private static final String SCHEMA_DRAFT = "https://json-schema.org/draft/2020-12/schema";
     private static final Set<String> LOCALES = Set.of("zh-CN", "en");
     private static final Set<String> MESSAGE_ROLES = Set.of("system", "user", "assistant");
-    private static final Set<String> ASSERTIONS = Set.of("arraySize", "uniqueBy", "mapEquals");
+    private static final Set<String> OUTPUT_MODES = Set.of("json", "json-lenient", "text");
     private static final Set<String> VERDICTS = Set.of("PASSED", "FORMAT_ERROR", "WRONG_ANSWER");
     private static final Pattern VARIABLE = Pattern.compile("\\{\\{([a-zA-Z][a-zA-Z0-9_]*)}}");
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -122,9 +123,15 @@ public class ProblemPackages {
                 "en", read(base + "i18n/en.json", files));
         Set<String> requiredVariables = validateTemplates(base, problem, translations);
         JsonNode schema = read(base + "schema.json", files);
+        JsonNode output = problem.path("output");
+        require(output.isMissingNode() || output.isObject() && output.size() == 1
+                        && OUTPUT_MODES.contains(output.path("mode").stringValue("")),
+                base + "problem.json has an invalid output mode");
+        boolean text = "text".equals(output.path("mode").stringValue("json"));
         require(SCHEMA_DRAFT.equals(schema.path("$schema").stringValue(null))
-                        && "object".equals(schema.path("type").stringValue(null)),
-                base + "schema.json requires a 2020-12 object schema");
+                        && (text ? "string" : "object").equals(schema.path("type").stringValue(null)),
+                base + (text ? "schema.json requires a 2020-12 string schema for text output"
+                        : "schema.json requires a 2020-12 object schema"));
         validateSchema(schema, base + "schema.json", true);
 
         JsonNode caseIds = problem.path("caseIds");
@@ -143,6 +150,7 @@ public class ProblemPackages {
             validateCaseVariables(path, definition.path("variables"), requiredVariables);
             JsonNode fixtures = read(base + "fixtures/" + caseId + ".json", files);
             validateExpectations(path + " ", definition.path("assertions"), fixtures);
+            validateReferences(path + " ", definition.path("references"), text);
             cases.add(new ProblemCase(caseId, definition, fixtures));
         }
         return new ProblemPack(problemId, version, digest(files), problem, translations, schema, List.copyOf(cases));
@@ -248,14 +256,19 @@ public class ProblemPackages {
                 }
             }
             case "array" -> {
-                require(keys.equals(Set.of("type", "items")), path + " Invalid array schema");
+                require(keys.contains("items") && Set.of("type", "items", "minItems", "maxItems").containsAll(keys)
+                                && bounds(schema, "minItems", "maxItems"),
+                        path + " Invalid array schema");
                 validateSchema(schema.path("items"), path + "/items", false);
             }
-            case "integer", "boolean" -> require(keys.equals(Set.of("type")), path + " Invalid scalar schema");
-            case "string" -> require(keys.equals(Set.of("type"))
-                            || keys.equals(Set.of("type", "pattern"))
-                            && "\\S".equals(schema.path("pattern").stringValue(null)),
-                    path + " Invalid string schema");
+            case "integer", "number", "boolean" -> require(Set.of("type", "enum").containsAll(keys)
+                            && validEnum(schema), path + " Invalid scalar schema");
+            case "string" -> {
+                require(Set.of("type", "pattern", "minLength", "maxLength", "enum").containsAll(keys)
+                                && bounds(schema, "minLength", "maxLength") && validEnum(schema)
+                                && (!schema.has("pattern") || validPattern(schema.path("pattern"))),
+                        path + " Invalid string schema");
+            }
             default -> throw new IllegalArgumentException(path + " Unsupported schema type");
         }
     }
@@ -264,9 +277,9 @@ public class ProblemPackages {
         require(assertions.isArray(), base + "Missing case assertions");
         Set<String> assertionIds = new HashSet<>();
         for (JsonNode assertion : assertions) {
-            require(nonBlank(assertion.path("id")) && assertionIds.add(assertion.path("id").stringValue())
-                            && ASSERTIONS.contains(assertion.path("op").stringValue("")),
+            require(nonBlank(assertion.path("id")) && assertionIds.add(assertion.path("id").stringValue()),
                     base + "Invalid case assertion ID or operation");
+            validateAssertion(base + "assertion " + assertion.path("id").stringValue() + ": ", assertion);
             JsonNode label = assertion.path("label");
             require(label.isMissingNode() || label.isObject()
                             && new HashSet<>(label.propertyNames()).equals(LOCALES)
@@ -284,6 +297,106 @@ public class ProblemPackages {
             boolean wrongAnswer = "WRONG_ANSWER".equals(fixture.path("verdict").stringValue());
             require(assertionIds.containsAll(failures) && wrongAnswer == !failures.isEmpty(),
                     base + "Fixture check IDs do not match the verdict or assertions");
+        }
+    }
+
+    private static void validateAssertion(String base, JsonNode rule) {
+        String op = rule.path("op").stringValue("");
+        require(Rules.OPERATIONS.contains(op), base + "Invalid case assertion ID or operation");
+        require(!rule.has("path") || rule.path("path").isString() && pointer(rule.path("path").stringValue()),
+                base + "path must be a JSON Pointer");
+        require(!rule.has("weight") || rule.path("weight").isNumber() && rule.path("weight").decimalValue().signum() > 0,
+                base + "weight must be a positive number");
+        JsonNode normalize = rule.path("normalize");
+        require(normalize.isMissingNode() || normalize.isArray()
+                        && normalize.valueStream().allMatch(step -> Rules.NORMALIZERS.contains(step.stringValue(""))),
+                base + "Unknown normalize step");
+        JsonNode expected = rule.path("expected");
+        boolean valid = switch (op) {
+            case "arraySize" -> expected.isIntegralNumber() && expected.intValue() >= 0;
+            case "uniqueBy" -> pointerField(rule, "key");
+            case "mapEquals" -> pointerField(rule, "key") && pointerField(rule, "value") && expected.isObject()
+                    && !expected.isEmpty();
+            case "equals" -> !expected.isMissingNode();
+            case "oneOf", "setEquals" -> expected.isArray() && !expected.isEmpty()
+                    && (!"setEquals".equals(op) || !rule.has("key") || pointerField(rule, "key"));
+            case "contains", "notContains" -> expected.isString() && !expected.stringValue().isEmpty()
+                    || expected.isArray() && !expected.isEmpty()
+                    && expected.valueStream().allMatch(item -> item.isString() && !item.stringValue().isEmpty());
+            case "matches" -> validPattern(rule.path("pattern"));
+            case "length" -> Rules.LENGTH_UNITS.contains(rule.path("unit").stringValue("chars"))
+                    && (rule.has("min") || rule.has("max")) && bounds(rule, "min", "max");
+            case "numberRange" -> (rule.has("min") || rule.has("max"))
+                    && (!rule.has("min") || rule.path("min").isNumber())
+                    && (!rule.has("max") || rule.path("max").isNumber());
+            case "each" -> {
+                JsonNode inner = rule.path("rule");
+                require(inner.isObject() && !inner.has("id") && !"each".equals(inner.path("op").stringValue("")),
+                        base + "each needs one nested rule without id");
+                validateAssertion(base + "each: ", inner);
+                yield true;
+            }
+            default -> false;
+        };
+        require(valid, base + "Invalid fields for " + op);
+    }
+
+    private static void validateReferences(String base, JsonNode references, boolean text) {
+        if (references.isMissingNode()) return;
+        require(references.isArray() && !references.isEmpty(), base + "references must be a non-empty array");
+        Set<String> ids = new HashSet<>();
+        for (JsonNode reference : references) {
+            JsonNode label = reference.path("label");
+            require(nonBlank(reference.path("id")) && ids.add(reference.path("id").stringValue())
+                            && label.isObject() && new HashSet<>(label.propertyNames()).equals(LOCALES)
+                            && LOCALES.stream().allMatch(locale -> nonBlank(label.path(locale)))
+                            && nonBlank(reference.path("output")),
+                    base + "Reference needs a unique id, zh-CN and en labels and output");
+            if (!text) {
+                try {
+                    JSON.readTree(reference.path("output").stringValue());
+                } catch (RuntimeException invalid) {
+                    throw new IllegalArgumentException(base + "Reference output must be JSON", invalid);
+                }
+            }
+        }
+    }
+
+    private static boolean pointerField(JsonNode rule, String field) {
+        return rule.path(field).isString() && pointer(rule.path(field).stringValue());
+    }
+
+    private static boolean pointer(String value) {
+        return value.isEmpty() || value.startsWith("/");
+    }
+
+    private static boolean bounds(JsonNode node, String minKey, String maxKey) {
+        JsonNode min = node.path(minKey);
+        JsonNode max = node.path(maxKey);
+        boolean minOk = min.isMissingNode() || min.isIntegralNumber() && min.canConvertToInt() && min.intValue() >= 0;
+        boolean maxOk = max.isMissingNode() || max.isIntegralNumber() && max.canConvertToInt() && max.intValue() >= 0;
+        return minOk && maxOk && (min.isMissingNode() || max.isMissingNode() || min.intValue() <= max.intValue());
+    }
+
+    private static boolean validEnum(JsonNode schema) {
+        JsonNode values = schema.path("enum");
+        if (values.isMissingNode()) return true;
+        String type = schema.path("type").stringValue("");
+        return values.isArray() && !values.isEmpty() && values.valueStream().allMatch(value -> switch (type) {
+            case "string" -> value.isString();
+            case "boolean" -> value.isBoolean();
+            case "integer" -> value.isIntegralNumber();
+            default -> value.isNumber();
+        });
+    }
+
+    private static boolean validPattern(JsonNode pattern) {
+        if (!pattern.isString() || pattern.stringValue().isEmpty()) return false;
+        try {
+            java.util.regex.Pattern.compile(pattern.stringValue());
+            return true;
+        } catch (java.util.regex.PatternSyntaxException invalid) {
+            return false;
         }
     }
 

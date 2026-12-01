@@ -24,6 +24,7 @@ export function usePractice() {
   const runCase = ref<ProblemCase>()
   const runGrading = computed(() => runCase.value?.grading)
   const runCheckNames = computed(() => runCase.value?.checks ?? [])
+  const runReferenceNames = computed(() => runCase.value?.references ?? [])
   // local-practice 模式的草稿只保存在内存中；账号模式使用服务端草稿。
   const drafts = new Map<string, string>()
   const run = ref<Run>()
@@ -439,7 +440,7 @@ export function usePractice() {
 
   return {
     model, feedback, direct, manual,
-    problems, problem, historical, publicCase, run, runGrading, runCheckNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
+    problems, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
     accountMode, profile, authRequired, conflict, draftSaving, historyRevision,
     load, selectProblem, selectCase, setMode, freeze, copyText, download,
     openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,

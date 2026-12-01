@@ -10,6 +10,7 @@ import PromptPanel from '../practice/PromptPanel.vue'
 import DirectRunSection from '../practice/DirectRunSection.vue'
 import ManualRunSection from '../practice/ManualRunSection.vue'
 import CheckList from '../practice/CheckList.vue'
+import ReferencePanel from '../practice/ReferencePanel.vue'
 import HistoryPanel from '../practice/HistoryPanel.vue'
 import LoginForm from '../account/LoginForm.vue'
 import ModelSettings from '../model/ModelSettings.vue'
@@ -24,7 +25,7 @@ const {
   feedback: { busy, error, notice, action },
   direct: { text: directText, stage, seconds, pending, save, stop, lastFailure },
   manual: { raw, confirmed, edit, importFile, grade },
-  problems, problem, historical, publicCase, run, runGrading, runCheckNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
+  problems, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
   load, selectProblem, selectCase, setMode, freeze, copyText, download,
   accountMode, profile, authRequired, conflict, draftSaving, historyRevision, openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
 } = usePractice()
@@ -179,7 +180,11 @@ function onPrefsSaved(saved: Settings) {
             </div>
             <pre id="graded-raw">{{ run.rawOutput }}</pre>
           </template>
+          <p v-if="typeof run.score === 'number' && run.checks?.some(check => !['json', 'schema', 'format'].includes(check.id))" id="run-score" class="score">
+            {{ t(`本用例得分 ${run.score} / 100`, `Case score ${run.score} / 100`) }}
+          </p>
           <CheckList v-if="run.checks" :checks="run.checks" :names="runCheckNames" />
+          <ReferencePanel v-if="run.references?.length" :matches="run.references" :names="runReferenceNames" />
         </section>
       </div>
     </div>
@@ -241,7 +246,9 @@ input[type='checkbox'] { accent-color: var(--color-primary); }
 .field-error, .feedback.error { color: var(--color-error-text); }
 .feedback { border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); background: var(--color-card); }
 .feedback.error { background: var(--color-error-surface); }
-.checks li:not(.field-error) span { color: var(--color-success-text); }
+.checks li:not(.field-error):not(.warning) span { color: var(--color-success-text); }
+.checks li.warning span { color: var(--color-warning-text); }
+.score { font-weight: var(--font-weight-title); }
 .confirm, .output-label { display: block; margin: var(--space-2) 0; }
 input[type='file'] { max-width: 100%; }
 .checks { list-style: none; padding: 0; margin: 0; }

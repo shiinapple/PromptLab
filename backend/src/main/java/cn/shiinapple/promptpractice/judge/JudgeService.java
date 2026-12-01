@@ -20,11 +20,16 @@ import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.MissingNode;
+import tools.jackson.databind.node.StringNode;
 
 @Service
 public class JudgeService {
     public static final int MAX_OUTPUT_BYTES = 256 * 1024;
     private static final int MAX_NUMBER_LENGTH = 128;
+    // One Markdown code fence around the whole answer, optionally tagged json; only in json-lenient mode.
+    private static final Pattern FENCE = Pattern.compile("\\s*```(?:json)?[ \\t]*\\r?\\n(.*?)\\r?\\n?```\\s*",
+            Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
     private static final Pattern NON_WHITESPACE = Pattern.compile("\\S", Pattern.UNICODE_CHARACTER_CLASS);
     private static final JsonMapper JSON = JsonMapper.builder(JsonFactory.builder()
                     .streamReadConstraints(StreamReadConstraints.builder()
@@ -35,43 +40,80 @@ public class JudgeService {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .build();
 
+    /** Judges with the default strict JSON output mode and no reference answers. */
     public Result judge(String raw, JsonNode schema, JsonNode assertions) {
+        return judge(raw, OutputMode.JSON, schema, assertions, MissingNode.getInstance());
+    }
+
+    public Result judge(String raw, OutputMode mode, JsonNode schema, JsonNode assertions, JsonNode references) {
+        Result result = grade(raw, mode, schema, assertions);
+        return new Result(result.verdict(), result.checks(), result.score(),
+                References.compare(mode, raw, result.value(), references), null);
+    }
+
+    private Result grade(String raw, OutputMode mode, JsonNode schema, JsonNode assertions) {
         if (raw.length() > MAX_OUTPUT_BYTES || raw.getBytes(StandardCharsets.UTF_8).length > MAX_OUTPUT_BYTES) {
             throw new OutputLimit();
         }
 
+        var checks = new ArrayList<Check>();
+        if (mode == OutputMode.TEXT) {
+            JsonNode text = StringNode.valueOf(raw);
+            return afterParse(text, schema, assertions, checks);
+        }
+        String body = raw;
+        if (mode == OutputMode.JSON_LENIENT) {
+            var fence = FENCE.matcher(raw);
+            if (fence.matches()) {
+                body = fence.group(1);
+                checks.add(new Check("format", "", "WARN", "FENCE_STRIPPED", Map.of(), Map.of()));
+            }
+        }
         JsonNode value;
         try {
-            try (var parser = JSON.createParser(raw)) {
+            try (var parser = JSON.createParser(body)) {
                 for (var token = parser.nextToken(); token != null; token = parser.nextToken()) {
                     if (token.isNumeric() && parser.getTextLength() > MAX_NUMBER_LENGTH) {
                         throw new OutputLimit();
                     }
                 }
             }
-            value = JSON.readTree(raw);
+            value = JSON.readTree(body);
         } catch (StreamConstraintsException exception) {
             throw new OutputLimit();
         } catch (JacksonException exception) {
             var location = exception.getLocation();
-            return new Result("FORMAT_ERROR", List.of(new Check("json", "", "FAIL",
+            checks.add(new Check("json", "", "FAIL",
                     "INVALID_JSON", Map.of(), location == null ? Map.of() :
-                    Map.of("line", location.getLineNr(), "column", location.getColumnNr()))));
+                    Map.of("line", location.getLineNr(), "column", location.getColumnNr())));
+            return new Result("FORMAT_ERROR", List.copyOf(checks), 0, List.of(), null);
         }
-        var checks = new ArrayList<Check>();
         checks.add(Check.pass("json", ""));
+        return afterParse(value, schema, assertions, checks);
+    }
+
+    private static Result afterParse(JsonNode value, JsonNode schema, JsonNode assertions, List<Check> checks) {
         var violation = validate(value, schema, "");
         if (violation != null) {
             checks.add(violation);
-            return new Result("FORMAT_ERROR", List.copyOf(checks));
+            return new Result("FORMAT_ERROR", List.copyOf(checks), 0, List.of(), value);
         }
         checks.add(Check.pass("schema", ""));
 
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal passed = BigDecimal.ZERO;
+        boolean allPassed = true;
         for (var assertion : assertions) {
-            checks.add(checkRule(value, assertion));
+            Check check = Rules.check(value, assertion);
+            checks.add(check);
+            BigDecimal weight = assertion.path("weight").isNumber() ? assertion.path("weight").decimalValue() : BigDecimal.ONE;
+            total = total.add(weight);
+            if ("PASS".equals(check.status())) passed = passed.add(weight);
+            else allPassed = false;
         }
-        return new Result(checks.stream().allMatch(check -> check.status().equals("PASS"))
-                ? "PASSED" : "WRONG_ANSWER", List.copyOf(checks));
+        int score = total.signum() == 0 ? 100 : passed.multiply(BigDecimal.valueOf(100))
+                .divide(total, 0, java.math.RoundingMode.HALF_UP).intValue();
+        return new Result(allPassed ? "PASSED" : "WRONG_ANSWER", List.copyOf(checks), score, List.of(), value);
     }
 
     // ProblemCatalog accepts an empty schema only for optional object properties.
@@ -84,6 +126,7 @@ public class JudgeService {
             case "object" -> value.isObject();
             case "array" -> value.isArray();
             case "integer" -> value.isIntegralNumber() || value.isBigDecimal() && isWhole(value.decimalValue());
+            case "number" -> value.isNumber();
             case "boolean" -> value.isBoolean();
             case "string" -> value.isString();
             default -> throw new IllegalStateException("Unregistered schema type");
@@ -91,8 +134,34 @@ public class JudgeService {
         if (!validType) {
             return new Check("schema", path, "FAIL", "TYPE", type, value.getNodeType().name());
         }
-        if (value.isString() && schema.has("pattern") && !NON_WHITESPACE.matcher(value.stringValue()).find()) {
-            return new Check("schema", path, "FAIL", "BLANK", NON_WHITESPACE.pattern(), Map.of());
+        if (schema.has("enum")) {
+            boolean listed = false;
+            for (JsonNode option : schema.path("enum")) {
+                if (Rules.same(option, value)) listed = true;
+            }
+            if (!listed) return new Check("schema", path, "FAIL", "ENUM", schema.path("enum"), value);
+        }
+        if (value.isString()) {
+            String pattern = schema.path("pattern").stringValue(null);
+            if ("\\S".equals(pattern) && !NON_WHITESPACE.matcher(value.stringValue()).find()) {
+                return new Check("schema", path, "FAIL", "BLANK", NON_WHITESPACE.pattern(), Map.of());
+            }
+            if (pattern != null && !"\\S".equals(pattern)) {
+                boolean found;
+                try {
+                    found = Rules.find(pattern, value.stringValue());
+                } catch (Rules.RegexBudget budget) {
+                    return new Check("schema", path, "FAIL", "PATTERN_LIMIT", pattern, Map.of());
+                }
+                if (!found) return new Check("schema", path, "FAIL", "PATTERN", pattern, Map.of());
+            }
+            int length = value.stringValue().codePointCount(0, value.stringValue().length());
+            Check bounds = bounds(schema, "minLength", "maxLength", length, path, "LENGTH");
+            if (bounds != null) return bounds;
+        }
+        if (value.isArray()) {
+            Check bounds = bounds(schema, "minItems", "maxItems", value.size(), path, "ITEMS");
+            if (bounds != null) return bounds;
         }
         if (value.isObject()) {
             var properties = schema.path("properties");
@@ -128,62 +197,43 @@ public class JudgeService {
         return number.scale() <= 0 || number.stripTrailingZeros().scale() <= 0;
     }
 
-    private static Check checkRule(JsonNode value, JsonNode rule) {
-        String id = rule.path("id").stringValue();
-        String path = rule.path("path").stringValue();
-        JsonNode rows = value.at(path);
-        return switch (rule.path("op").stringValue()) {
-            case "arraySize" -> {
-                int size = rule.path("expected").intValue();
-                yield rows.size() == size ? Check.pass(id, path)
-                        : new Check(id, path, "FAIL", "ARRAY_SIZE", size, rows.size());
-            }
-            case "uniqueBy" -> {
-                var seen = new TreeSet<BigDecimal>();
-                String key = rule.path("key").stringValue();
-                boolean unique = true;
-                for (var row : rows) {
-                    if (!seen.add(row.at(key).decimalValue())) unique = false;
-                }
-                yield unique ? Check.pass(id, path)
-                        : new Check(id, path, "FAIL", "DUPLICATE_KEY", rows.size(), seen.size());
-            }
-            case "mapEquals" -> checkMapping(id, path, rows, rule);
-            default -> throw new IllegalStateException("Unregistered judge operation");
-        };
+    private static Check bounds(JsonNode schema, String minKey, String maxKey, int actual, String path, String code) {
+        Integer min = schema.has(minKey) ? schema.path(minKey).intValue() : null;
+        Integer max = schema.has(maxKey) ? schema.path(maxKey).intValue() : null;
+        if (min != null && actual < min || max != null && actual > max) {
+            var expected = new LinkedHashMap<String, Integer>();
+            if (min != null) expected.put("min", min);
+            if (max != null) expected.put("max", max);
+            return new Check("schema", path, "FAIL", code, expected, actual);
+        }
+        return null;
     }
 
-    private static Check checkMapping(String id, String path, JsonNode rows, JsonNode rule) {
-        String key = rule.path("key").stringValue();
-        String value = rule.path("value").stringValue();
-        var actual = new TreeMap<BigDecimal, Boolean>();
-        for (var row : rows) {
-            actual.put(row.at(key).decimalValue(), row.at(value).booleanValue());
+    /**
+     * {@code value} is the parsed output used for reference comparison; it is not part of the API.
+     */
+    public record Result(String verdict, List<Check> checks, int score, List<References.Match> references,
+                         JsonNode value) {
+        public Result(String verdict, List<Check> checks) {
+            this(verdict, checks, "PASSED".equals(verdict) ? 100 : 0, List.of(), null);
         }
-        var expected = new LinkedHashMap<String, Boolean>();
-        var observed = new LinkedHashMap<String, Boolean>();
-        int extra = actual.size();
-        for (var entry : rule.path("expected").properties()) {
-            BigDecimal length = new BigDecimal(entry.getKey());
-            boolean wanted = entry.getValue().booleanValue();
-            Boolean got = actual.get(length);
-            if (got != null) extra--;
-            if (!Boolean.valueOf(wanted).equals(got)) {
-                expected.put(entry.getKey(), wanted);
-                observed.put(entry.getKey(), got);
-            }
-        }
-        return expected.isEmpty() && extra == 0 ? Check.pass(id, path)
-                : new Check(id, path, "FAIL", "BOUNDARY_MAPPING",
-                        Map.of("boundaries", expected, "unexpectedCount", 0),
-                        Map.of("boundaries", observed, "unexpectedCount", extra));
     }
 
-    public record Result(String verdict, List<Check> checks) {
+    public enum OutputMode {
+        JSON, JSON_LENIENT, TEXT;
+
+        public static OutputMode of(JsonNode problem) {
+            return switch (problem.path("output").path("mode").stringValue("json")) {
+                case "json" -> JSON;
+                case "json-lenient" -> JSON_LENIENT;
+                case "text" -> TEXT;
+                default -> throw new IllegalStateException("Unregistered output mode");
+            };
+        }
     }
 
     public record Check(String id, String path, String status, String code, Object expected, Object actual) {
-        static Check pass(String id, String path) {
+        public static Check pass(String id, String path) {
             return new Check(id, path, "PASS", "", Map.of(), Map.of());
         }
     }

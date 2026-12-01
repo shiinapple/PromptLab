@@ -175,6 +175,54 @@ class ProblemPackagesTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"id\":\"x\",\"op\":\"script\"}",
+            "{\"id\":\"x\",\"op\":\"equals\",\"path\":\"/a\"}",
+            "{\"id\":\"x\",\"op\":\"equals\",\"path\":\"a\",\"expected\":1}",
+            "{\"id\":\"x\",\"op\":\"oneOf\",\"expected\":[]}",
+            "{\"id\":\"x\",\"op\":\"contains\",\"expected\":[1]}",
+            "{\"id\":\"x\",\"op\":\"matches\",\"pattern\":\"(\"}",
+            "{\"id\":\"x\",\"op\":\"length\",\"unit\":\"pages\",\"max\":1}",
+            "{\"id\":\"x\",\"op\":\"length\",\"min\":3,\"max\":1}",
+            "{\"id\":\"x\",\"op\":\"numberRange\"}",
+            "{\"id\":\"x\",\"op\":\"equals\",\"expected\":1,\"weight\":0}",
+            "{\"id\":\"x\",\"op\":\"equals\",\"expected\":1,\"normalize\":[\"stem\"]}",
+            "{\"id\":\"x\",\"op\":\"each\",\"rule\":{\"op\":\"each\",\"rule\":{}}}"
+    })
+    void rejectsInvalidAssertionFields(String assertion) {
+        var catalog = withReplacement("cases/case-1.json", """
+                {"caseId":"case-1","inputLocale":"zh-CN","variables":{"requirement":"input"},"assertions":[%s]}
+                """.formatted(assertion));
+
+        assertThatThrownBy(() -> catalog.loadVersion("002", 1)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("assertion x");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "[]",
+            "[{\"id\":\"a\",\"label\":{\"zh-CN\":\"甲\"},\"output\":\"{}\"}]",
+            "[{\"id\":\"a\",\"label\":{\"zh-CN\":\"甲\",\"en\":\"A\"},\"output\":\"not json\"}]",
+            "[{\"id\":\"a\",\"label\":{\"zh-CN\":\"甲\",\"en\":\"A\"},\"output\":\"{}\"},"
+                    + "{\"id\":\"a\",\"label\":{\"zh-CN\":\"乙\",\"en\":\"B\"},\"output\":\"{}\"}]"
+    })
+    void rejectsInvalidReferenceAnswers(String references) {
+        var catalog = withReplacement("cases/case-1.json", caseWithCountLabel("")
+                .replace("\"assertions\":[", "\"references\":" + references + ",\"assertions\":["));
+
+        assertThatThrownBy(() -> catalog.loadVersion("002", 1)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("eference");
+    }
+
+    @Test
+    void acceptsReferenceAnswersForTheCase() {
+        var pack = withReplacement("cases/case-1.json", caseWithCountLabel("").replace("\"assertions\":[",
+                "\"references\":[{\"id\":\"a\",\"label\":{\"zh-CN\":\"甲\",\"en\":\"A\"},"
+                        + "\"output\":\"{\\\"cases\\\":[]}\"}],\"assertions\":[")).loadVersion("002", 1);
+        assertThat(pack.cases().getFirst().definition().path("references")).hasSize(1);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"", ",\"assertions\":null", ",\"assertions\":{}"})
     void requiresAnExplicitAssertionsArray(String assertions) {
         var catalog = withReplacement("cases/case-1.json", """
@@ -189,10 +237,10 @@ class ProblemPackagesTest {
     @ValueSource(strings = {
             "{}",
             "{\"type\":\"array\",\"items\":{}}",
-            "{\"type\":\"string\",\"minLength\":1}",
-            "{\"type\":\"string\",\"pattern\":\"^.+$\"}",
+            "{\"type\":\"string\",\"minLength\":-1}",
+            "{\"type\":\"string\",\"pattern\":\"(\"}",
             "{\"type\":\"string\",\"pattern\":null}",
-            "{\"type\":\"string\",\"enum\":[\"yes\"]}",
+            "{\"type\":\"string\",\"enum\":[1]}",
             "{\"type\":\"string\",\"$schema\":\"https://json-schema.org/draft/2020-12/schema\"}",
             "{\"type\":[\"string\",\"boolean\"]}",
             "{\"type\":\"object\",\"required\":[],\"additionalProperties\":true,\"properties\":{}}"
@@ -266,7 +314,8 @@ class ProblemPackagesTest {
                 "cases/case-1.json", """
                         {"caseId":"case-1","inputLocale":"zh-CN",
                          "variables":{"persona":"守夜人","question":"你是谁？"},
-                         "assertions":[{"id":"boundary-mapping","op":"mapEquals"}]}
+                         "assertions":[{"id":"boundary-mapping","op":"mapEquals","path":"/cases",
+                                        "key":"/length","value":"/expectedValid","expected":{"5":false}}]}
                         """));
 
         var pack = catalog.loadVersion("002", 1);
