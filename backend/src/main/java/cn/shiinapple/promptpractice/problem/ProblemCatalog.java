@@ -86,7 +86,7 @@ public class ProblemCatalog {
                         parse(row.getString(2)), parse(row.getString(3))))
                 .list();
         return new ProblemPack(problemId, version, head[0], parse(head[1]), Map.copyOf(translations),
-                parse(head[2]), List.copyOf(cases));
+                head[2] == null ? null : parse(head[2]), List.copyOf(cases));
     }
 
     private static JsonNode parse(String json) {

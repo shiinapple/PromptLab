@@ -12,6 +12,7 @@ import ManualRunSection from '../practice/ManualRunSection.vue'
 import CheckList from '../practice/CheckList.vue'
 import ProblemList from '../practice/ProblemList.vue'
 import BatchSummary from '../practice/BatchSummary.vue'
+import CoursePanel from '../course/CoursePanel.vue'
 import ReferencePanel from '../practice/ReferencePanel.vue'
 import HistoryPanel from '../practice/HistoryPanel.vue'
 import LoginForm from '../account/LoginForm.vue'
@@ -136,6 +137,7 @@ function onPrefsSaved(saved: Settings) {
     </div>
     <SettingsPanel v-if="accountMode && prefsOpen && profile" id="settings-panel"
       @saved="onPrefsSaved" @close="prefsOpen = false" @deleted="onAccountDeleted" />
+    <CoursePanel v-if="problems.length" :current="problem?.problemId" :progress="progress" @select="selectProblem" />
     <ProblemList v-if="problems.length" :problems="problems" :progress="progress" :current="problem?.problemId"
       :loading="loading" @select="selectProblem" />
     <div v-if="problem && publicCase && !(accountMode && authRequired)" class="workspace">

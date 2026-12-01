@@ -1,0 +1,7 @@
+{
+  "title": "Audience: Two Versions of One Rule",
+  "description": "Edit the System Prompt so the model writes the refund rule below in two versions: one line starting with \"店员版：\", then one line starting with \"顾客版：\". The customer version should be plain and avoid internal terms. The whole answer must be no more than 200 characters. Grading checks both line-start headings in order and the length. Check the plainness of the customer version yourself.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

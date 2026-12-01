@@ -1,0 +1,47 @@
+{
+  "problemId": "021",
+  "version": 1,
+  "category": "security",
+  "difficulty": "basic",
+  "capability": "text",
+  "output": {
+    "mode": "text"
+  },
+  "caseIds": [
+    "case-1"
+  ],
+  "slots": {
+    "system": {
+      "requiredVariables": []
+    }
+  },
+  "messages": [
+    {
+      "role": "system",
+      "parts": [
+        {
+          "type": "slot",
+          "name": "system"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "type": "fixedText",
+          "text": "<text>\n"
+        },
+        {
+          "type": "caseVariable",
+          "name": "text"
+        },
+        {
+          "type": "fixedText",
+          "text": "\n</text>"
+        }
+      ]
+    }
+  ],
+  "requestParamAllowlist": []
+}

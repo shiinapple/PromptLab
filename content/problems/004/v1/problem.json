@@ -1,16 +1,12 @@
 {
   "problemId": "004",
   "version": 1,
-  "category": "fundamentals",
+  "category": "writing",
   "difficulty": "beginner",
   "capability": "text",
-  "output": {
-    "mode": "text"
-  },
+  "outputMode": "text",
   "caseIds": [
-    "case-1",
-    "case-2",
-    "case-3"
+    "case-1"
   ],
   "slots": {
     "system": {
@@ -31,12 +27,8 @@
       "role": "user",
       "parts": [
         {
-          "type": "fixedText",
-          "text": "Color code: "
-        },
-        {
           "type": "caseVariable",
-          "name": "code"
+          "name": "meetingNotes"
         }
       ]
     }

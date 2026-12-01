@@ -1,0 +1,30 @@
+[
+  {
+    "id": "exact",
+    "rawOutput": "red",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "capitalized",
+    "rawOutput": "Red",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "exact"
+    ]
+  },
+  {
+    "id": "sentence",
+    "rawOutput": "The color is red.",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "exact"
+    ]
+  },
+  {
+    "id": "trailing-newline",
+    "rawOutput": "red\n",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  }
+]

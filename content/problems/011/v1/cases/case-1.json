@@ -1,0 +1,19 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "caseText": "退款规则：\n1. 订单已经开始制作，不支持退款。\n2. 订单尚未开始制作，可以全额退款。\n\n订单 A-1024，奶茶一杯 28 元。12:00 下单，12:10 开始制作，12:25 出餐，12:40 顾客申请退款，原因是“不想要了”。请判断这笔退款能不能办。"
+  },
+  "assertions": [
+    {
+      "id": "tags-in-order",
+      "op": "containsInOrder",
+      "words": [
+        "<reasoning>",
+        "</reasoning>",
+        "<answer>",
+        "</answer>"
+      ]
+    }
+  ]
+}

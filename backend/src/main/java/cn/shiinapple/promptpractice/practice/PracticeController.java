@@ -32,6 +32,7 @@ import org.springframework.core.env.Environment;
 import static cn.shiinapple.promptpractice.practice.ApiInput.*;
 import cn.shiinapple.promptpractice.problem.CheckLabels;
 import cn.shiinapple.promptpractice.problem.ProblemCatalog;
+import cn.shiinapple.promptpractice.problem.ProblemPresentation;
 
 /**
  * REST endpoints for the practice page: problem list and detail, creating runs and submitting their results.
@@ -45,12 +46,15 @@ public class PracticeController {
     private static final Set<String> FAILURES = Set.of("TIMEOUT", "UPSTREAM_ERROR", "TRUNCATED", "PROTOCOL_ERROR");
     private final PracticeRuns runs;
     private final ProblemCatalog catalog;
+    private final ProblemPresentation presentation;
     private final boolean localProfile;
     private final String csrf = UUID.randomUUID().toString();
 
-    PracticeController(PracticeRuns runs, ProblemCatalog catalog, Environment environment) {
+    PracticeController(PracticeRuns runs, ProblemCatalog catalog, ProblemPresentation presentation,
+            Environment environment) {
         this.runs = runs;
         this.catalog = catalog;
+        this.presentation = presentation;
         this.localProfile = environment.matchesProfiles("local-practice");
     }
 
@@ -67,7 +71,7 @@ public class PracticeController {
         owner(request);
         String locale = requireLocale(Objects.requireNonNullElse(requestedLocale, "zh-CN"));
         var items = catalog.loadPublished().stream().map(pack -> Map.of(
-                "problemId", pack.problemId(), "version", pack.version(), "title", pack.translations().get(locale).path("title"),
+                "problemId", pack.problemId(), "version", pack.version(), "title", presentation.read(pack, locale).path("title"),
                 "category", pack.problem().path("category"), "difficulty", pack.problem().path("difficulty"))).toList();
         return ok(Map.of("items", items));
     }
@@ -80,8 +84,9 @@ public class PracticeController {
         String locale = requireLocale(Objects.requireNonNullElse(requestedLocale, "zh-CN"));
         var published = catalog.readPublished(id, problemVersion(version));
         var pack = published.pack();
-        var text = pack.translations().get(locale);
-        return ok(ordered(
+        // Hot-updated wording (title, description, default slots, hint) overlays the published baseline.
+        var text = presentation.read(pack, locale);
+        var detail = ordered(
                 "problemId", pack.problemId(), "version", pack.version(), "publishedVersion", published.publishedVersion(),
                 "locale", locale,
                 "title", text.path("title"), "description", text.path("description"),
@@ -93,7 +98,9 @@ public class PracticeController {
                         "grading", item.assertions().isEmpty() ? "STRUCTURE_ONLY" : "RULES",
                         "checks", checkLabels(item.assertions(), locale),
                         "references", referenceLabels(item.definition().path("references"), locale))).toList(),
-                "outputMode", pack.problem().path("output").path("mode").stringValue("json")));
+                "outputMode", JudgeService.OutputMode.modeName(pack.problem()));
+        if (text.has("i18n")) detail.put("i18n", text.path("i18n"));
+        return ok(detail);
     }
 
     private static Map<String, Object> ordered(Object... pairs) {

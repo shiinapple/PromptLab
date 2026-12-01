@@ -1,0 +1,7 @@
+{
+  "title": "订单信息抽取",
+  "description": "用户邮件里可能提到不止一个订单。编写 System Prompt，让模型只抽取“有问题的那一单”，返回严格 JSON：orderId（字符串）、amount（数字，不带货币符号）、currency（三位大写 ISO 代码，如 CNY、USD）、date（YYYY-MM-DD）。不要输出代码块或说明。判题后可以和标准答案逐字段对照。",
+  "defaultSlots": {
+    "system": "请从用户邮件中提取订单信息。"
+  }
+}

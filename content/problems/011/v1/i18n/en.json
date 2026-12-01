@@ -1,0 +1,7 @@
+{
+  "title": "Reason First: Refund Decision",
+  "description": "Edit the System Prompt so the model decides whether the refund below can be approved, using the rules and the order. Write the rule used and the reasoning inside <reasoning>, then write only \"通过\" or \"拒绝\" inside <answer>. Grading checks that the four tags <reasoning>, </reasoning>, <answer>, </answer> appear in that order. Check the conclusion yourself against the reasoning.",
+  "defaultSlots": {
+    "system": "You are a customer service assistant."
+  }
+}

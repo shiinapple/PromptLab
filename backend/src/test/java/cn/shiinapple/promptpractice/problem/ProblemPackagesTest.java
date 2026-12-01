@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import cn.shiinapple.promptpractice.judge.JudgeService;
 import com.sun.net.httpserver.HttpServer;
 
 import org.junit.jupiter.api.Test;
@@ -54,8 +55,8 @@ class ProblemPackagesTest {
     void rejectsAProblemNotInTheReleaseManifest() {
         var catalog = new ProblemPackages(new DefaultResourceLoader());
 
-        assertThatThrownBy(() -> catalog.loadPublished("009")).isInstanceOf(ProblemPackages.UnknownProblem.class)
-                .hasMessageContaining("release for 009");
+        assertThatThrownBy(() -> catalog.loadPublished("099")).isInstanceOf(ProblemPackages.UnknownProblem.class)
+                .hasMessageContaining("release for 099");
     }
 
     @Test
@@ -393,6 +394,60 @@ class ProblemPackagesTest {
                 .replace("[\"case-1\"]", "[\"case-1\",\"case-1\"]"));
         assertThatThrownBy(() -> duplicate.loadVersion("002", 1))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("duplicate public case ID");
+    }
+
+    private static final String TEXT_PACK = "classpath:/content/problems/004/v1/";
+
+    @Test
+    void loadsALessonTextPackThatDeclaresOutputModeAndHasNoSchema() {
+        var pack = new ProblemPackages(new DefaultResourceLoader()).loadVersion("004", 1);
+
+        assertThat(JudgeService.OutputMode.of(pack.problem())).isEqualTo(JudgeService.OutputMode.TEXT);
+        assertThat(pack.schema()).isNull();
+        assertThat(pack.findCase("case-1").assertions()).extracting(item -> item.path("id").stringValue())
+                .containsExactly("one-sentence", "max-40-chars");
+        assertThat(pack.contentHash()).isEqualTo(
+                new ProblemPackages(new DefaultResourceLoader()).loadReleasedVersions().stream()
+                        .filter(item -> item.problemId().equals("004")).findFirst().orElseThrow().contentHash());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"xml\"", "\"\"", "null", "42"})
+    void rejectsInvalidOutputModes(String outputMode) throws IOException {
+        String problem = textPackFile("problem.json").replace("\"outputMode\": \"text\"", "\"outputMode\": " + outputMode);
+        assertThatThrownBy(() -> textPack("problem.json", problem).loadVersion("004", 1))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("invalid output mode");
+    }
+
+    @Test
+    void rejectsTwoOutputModeDeclarations() throws IOException {
+        String problem = textPackFile("problem.json").replace("\"outputMode\": \"text\"",
+                "\"outputMode\": \"text\", \"output\": {\"mode\": \"text\"}");
+        assertThatThrownBy(() -> textPack("problem.json", problem).loadVersion("004", 1))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("two output modes");
+    }
+
+    @Test
+    void rejectsAWordListAssertionWithoutWords() throws IOException {
+        String assertion = textPackFile("cases/case-1.json").replace("\"equals\": 1", "\"equals\": \"one\"");
+        assertThatThrownBy(() -> textPack("cases/case-1.json", assertion).loadVersion("004", 1))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid fields for sentenceCount");
+    }
+
+    private static String textPackFile(String path) throws IOException {
+        try (var input = new DefaultResourceLoader().getResource(TEXT_PACK + path).getInputStream()) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static ProblemPackages textPack(String path, String content) {
+        return new ProblemPackages(new DefaultResourceLoader() {
+            @Override
+            public Resource getResource(String location) {
+                return location.equals(TEXT_PACK + path)
+                        ? new ByteArrayResource(content.getBytes(StandardCharsets.UTF_8)) : super.getResource(location);
+            }
+        });
     }
 
     private static String problem(String slots, String messages) {

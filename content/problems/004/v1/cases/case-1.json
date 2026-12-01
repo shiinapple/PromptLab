@@ -1,21 +1,11 @@
 {
   "caseId": "case-1",
-  "inputLocale": "en",
+  "inputLocale": "zh-CN",
   "variables": {
-    "code": "R"
+    "meetingNotes": "周会记录（周二）\n1. 上周营业额同比增长 8%，外卖订单占比从 30% 提高到 36%。\n2. 新品奶茶出品超过 5 分钟，影响高峰效率，王敏下周前给出改进方案。\n3. 咖啡豆库存出现缺口，采购改为每周二下单，由李强跟进。\n4. 夜班有两个空缺，店长决定周五前补充兼职并在群里发布招聘信息。\n5. 会员活动延长到月底，活动文案由陈静周四前确认。\n大家讨论了十几分钟，还提到停车位和装修噪音，但没有形成结论。"
   },
   "assertions": [
-    {
-      "id": "exact",
-      "op": "equals",
-      "expected": "red",
-      "normalize": [
-        "trim"
-      ],
-      "label": {
-        "zh-CN": "颜色名完全一致",
-        "en": "Exact color name"
-      }
-    }
+    {"id": "one-sentence", "op": "sentenceCount", "equals": 1},
+    {"id": "max-40-chars", "op": "maxChars", "max": 40}
   ]
 }

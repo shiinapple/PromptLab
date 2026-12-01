@@ -243,7 +243,8 @@ public class PracticeRuns implements ApplicationRunner {
                 rs.getLong("expires_at"), rs.getObject("finished_at") == null ? null : rs.getLong("finished_at"),
                 json(rs, "messages_json"), json(rs, "request_params_json"), rs.getString("raw_output"),
                 rs.getString("verdict"), json(rs, "checks_json"), json(rs, "reported_meta_json"), rs.getString("failure_code"),
-                rs.getObject("score") == null ? null : rs.getInt("score"), json(rs, "references_json"));
+                rs.getObject("score") == null ? null : rs.getInt("score"), json(rs, "references_json"),
+                rs.getString("judged_by"));
     }
 
     private static JsonNode json(ResultSet rs, String column) throws SQLException {
@@ -273,7 +274,7 @@ public class PracticeRuns implements ApplicationRunner {
     record Run(String runId, String problemId, int version, String caseId, String mode, String status,
             String createdAt, String expiresAt, String finishedAt, JsonNode messages, JsonNode requestParams,
             String rawOutput, String verdict, JsonNode checks, JsonNode reported, String failureCode,
-            Integer score, JsonNode references) {
+            Integer score, JsonNode references, String judgedBy) {
         @Override
         public String toString() {
             // MVC debug logging must not render the Prompt or model output.
@@ -284,12 +285,12 @@ public class PracticeRuns implements ApplicationRunner {
     private record Stored(String id, String problemId, int version, String caseId, String contentHash, String mode,
             String status, String createDigest, String resultDigest, long createdAt, long expiresAt, Long finishedAt,
             JsonNode messages, JsonNode params, String raw, String verdict, JsonNode checks, JsonNode reported, String failure,
-            Integer score, JsonNode references) {
+            Integer score, JsonNode references, String judgedBy) {
         Run view(long now) {
             boolean expired = "PENDING".equals(status) && expiresAt <= now;
             String finished = expired ? instant(expiresAt) : finishedAt == null ? null : instant(finishedAt);
             return new Run(id, problemId, version, caseId, mode, expired ? "EXPIRED" : status, instant(createdAt),
-                    instant(expiresAt), finished, messages, params, raw, verdict, checks, reported, failure, score, references);
+                    instant(expiresAt), finished, messages, params, raw, verdict, checks, reported, failure, score, references, judgedBy);
         }
 
         private static String instant(long timestamp) {

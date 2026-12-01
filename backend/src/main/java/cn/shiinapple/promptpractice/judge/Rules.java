@@ -20,7 +20,9 @@ import tools.jackson.databind.JsonNode;
  */
 public final class Rules {
     public static final Set<String> OPERATIONS = Set.of("arraySize", "uniqueBy", "mapEquals", "equals", "oneOf",
-            "setEquals", "contains", "notContains", "matches", "length", "numberRange", "each");
+            "setEquals", "contains", "notContains", "matches", "length", "numberRange", "each",
+            // Plain-text word-list family used by the lesson packs (parameters: words, caseInsensitive, equals, max).
+            "sentenceCount", "maxChars", "containsAll", "containsInOrder", "linePrefixesInOrder", "uniqueLines");
     public static final Set<String> NORMALIZERS = Set.of("trim", "lowercase", "collapseWhitespace");
     public static final Set<String> LENGTH_UNITS = Set.of("chars", "words", "lines", "items");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
@@ -69,7 +71,11 @@ public final class Rules {
                 yield new Check(id, path, "FAIL", "NOT_ONE_OF", rule.path("expected"), actual(target));
             }
             case "setEquals" -> setEquals(id, path, target, rule);
+            case "sentenceCount", "maxChars", "containsAll", "containsInOrder", "linePrefixesInOrder", "uniqueLines" ->
+                    WordRules.check(id, rule, textOf(target));
             case "contains", "notContains" -> {
+                // Lesson packs spell the forbidden words as a "words" list instead of "expected".
+                if (rule.has("words")) yield WordRules.check(id, rule, textOf(target));
                 boolean wanted = "contains".equals(rule.path("op").stringValue());
                 String text = normalizeText(textOf(target), rule);
                 var offending = new ArrayList<String>();

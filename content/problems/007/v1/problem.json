@@ -1,12 +1,12 @@
 {
   "problemId": "007",
   "version": 1,
-  "category": "development",
-  "difficulty": "basic",
+  "category": "writing",
+  "difficulty": "beginner",
   "capability": "text",
+  "outputMode": "text",
   "caseIds": [
-    "case-1",
-    "case-2"
+    "case-1"
   ],
   "slots": {
     "system": {
@@ -28,7 +28,7 @@
       "parts": [
         {
           "type": "caseVariable",
-          "name": "email"
+          "name": "chatLog"
         }
       ]
     }

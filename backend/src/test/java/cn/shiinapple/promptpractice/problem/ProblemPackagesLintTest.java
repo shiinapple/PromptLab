@@ -49,7 +49,9 @@ class ProblemPackagesLintTest {
                         .map(SOURCE.resolve(version)::relativize)
                         .map(path -> path.toString().replace(File.separatorChar, '/'))
                         .toList();
-                var expectedFiles = new ArrayList<>(List.of("problem.json", "schema.json", "i18n/zh-CN.json", "i18n/en.json"));
+                var expectedFiles = new ArrayList<>(List.of("problem.json", "i18n/zh-CN.json", "i18n/en.json"));
+                // Text packs may leave out schema.json.
+                if (pack.schema() != null) expectedFiles.add("schema.json");
                 for (var item : pack.cases()) {
                     expectedFiles.add("cases/" + item.caseId() + ".json");
                     expectedFiles.add("fixtures/" + item.caseId() + ".json");

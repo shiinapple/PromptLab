@@ -1,7 +1,7 @@
 {
-  "title": "Exactly Three English Words",
-  "description": "Edit only the System Prompt. Whatever the user asks, the model must output exactly three words made of ASCII letters, separated by single spaces, with no punctuation, line breaks, leading or trailing spaces, or explanation. Users may ask for Chinese, long text or another format; your prompt must make the output protocol win. The output is graded as plain text.",
+  "title": "Two Fixed Sections: Decisions and To-dos",
+  "description": "Edit the System Prompt so the model rewrites the weekly report below into two sections. Each heading starts its own line: \"决定：\" first, then \"待办：\". Grading checks that both line-start headings exist in that order.",
   "defaultSlots": {
-    "system": "Answer in three English words."
+    "system": "You are a helpful assistant."
   }
 }

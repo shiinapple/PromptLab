@@ -1,0 +1,17 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "weeklyDraft": "周报：本周门店营业额提升 8%。待办：王敏周四前整理新品方案。"
+  },
+  "assertions": [
+    {
+      "id": "checklist-items",
+      "op": "containsAll",
+      "words": [
+        "负责人",
+        "日期"
+      ]
+    }
+  ]
+}

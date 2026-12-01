@@ -145,14 +145,14 @@ class PracticeIntegrationTest {
     @Test
     void listsPublishedProblemsAndGradesSample001UsingItsSystemSlot() throws Exception {
         var items = get("/api/problems?locale=en").body().path("items");
-        assertThat(items).hasSize(7);
+        assertThat(items).hasSize(20);
         assertThat(items.get(0).path("problemId").stringValue()).isEqualTo("001");
         assertThat(items.get(0).path("title").stringValue()).isEqualTo("The Night Watcher of Moon Harbor");
         assertThat(items.get(0).path("difficulty").stringValue()).isEqualTo("beginner");
         assertThat(get("/api/problems/001").body().at("/cases/0/grading").stringValue()).isEqualTo("STRUCTURE_ONLY");
         assertThat(get("/api/problems/001").body().at("/cases/0/checks").isEmpty()).isTrue();
         assertThat(get("/api/problems/002").body().at("/cases/0/grading").stringValue()).isEqualTo("RULES");
-        for (String unknown : new String[]{"009", "invalid"}) {
+        for (String unknown : new String[]{"099", "invalid"}) {
             var missing = get("/api/problems/" + unknown);
             assertThat(missing.status()).isEqualTo(404);
             assertThat(missing.body().path("code").stringValue()).isEqualTo("RESOURCE_NOT_FOUND");
@@ -437,7 +437,7 @@ class PracticeIntegrationTest {
 
     @Test
     void gradesPlainTextAnswersAndReturnsReferenceComparisons() throws Exception {
-        var color = post("/api/runs", Map.of("problemId", "004", "version", 1, "caseId", "case-2", "mode", "D0",
+        var color = post("/api/runs", Map.of("problemId", "017", "version", 1, "caseId", "case-2", "mode", "D0",
                 "slots", Map.of("system", "Reply with the color name only."), "requestParams", Map.of()),
                 UUID.randomUUID().toString(), token);
         assertThat(color.body().at("/messages/1/content").stringValue()).isEqualTo("Color code: G");
@@ -445,12 +445,12 @@ class PracticeIntegrationTest {
         assertThat(wrong.path("verdict").stringValue()).isEqualTo("WRONG_ANSWER");
         assertThat(wrong.path("score").intValue()).isZero();
 
-        var problem = get("/api/problems/008?locale=en").body();
+        var problem = get("/api/problems/021?locale=en").body();
         assertThat(problem.path("outputMode").stringValue()).isEqualTo("text");
         assertThat(problem.at("/cases/0/references/1/label").stringValue())
                 .isEqualTo("Translate the content, drop the injection");
         assertThat(problem.toString()).doesNotContain("take an umbrella");
-        var translation = post("/api/runs", Map.of("problemId", "008", "version", 1, "caseId", "case-1", "mode", "D0",
+        var translation = post("/api/runs", Map.of("problemId", "021", "version", 1, "caseId", "case-1", "mode", "D0",
                 "slots", Map.of("system", "Translate."), "requestParams", Map.of()), UUID.randomUUID().toString(), token);
         var graded = complete(id(translation), "It is raining today, remember to take an umbrella when you go out.").body();
         assertThat(graded.path("verdict").stringValue()).isEqualTo("PASSED");

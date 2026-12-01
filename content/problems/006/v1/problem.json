@@ -1,16 +1,12 @@
 {
   "problemId": "006",
   "version": 1,
-  "category": "business",
+  "category": "writing",
   "difficulty": "beginner",
   "capability": "text",
-  "output": {
-    "mode": "json-lenient"
-  },
+  "outputMode": "text",
   "caseIds": [
-    "case-1",
-    "case-2",
-    "case-3"
+    "case-1"
   ],
   "slots": {
     "system": {
@@ -31,12 +27,8 @@
       "role": "user",
       "parts": [
         {
-          "type": "fixedText",
-          "text": "工单内容 / Ticket:\n"
-        },
-        {
           "type": "caseVariable",
-          "name": "ticket"
+          "name": "meetingNotes"
         }
       ]
     }

@@ -20,6 +20,11 @@
 | [015](015-d0-curl-chunked-size-limit.md) | Bash 脚本超限分块响应的文件约束 | D0 导入 | FIXED | M6-06 |
 | [016](016-lab-spa-missing-csp.md) | lab HTML 缺少 CSP 和 Referrer-Policy | 部署配置 | FIXED | M6-02 |
 | [017](017-m6-03-load-login-rate-limit.md) | 压测同时建立会话时触发登录频控 | 压测准备 | FIXED | M6-03 |
+| [018](018-m7-registration-email-enumeration.md) | 公开注册可区分邮箱是否已存在 | 隐私与接口契约 | OPEN | M7 |
+| [019](019-m7-proxy-ip-rate-limit-verification.md) | Lab 反代后的每 IP 限频待核验 | 部署验证 | OPEN | M7 |
+| [021](021-d0-missing-output-feedback.md) | D0 缺少用例输出时没有错误提示 | 手动运行 | OPEN | D21 |
+| [022](022-d0-command-masks-python-exit.md) | D0 命令清理后掩盖 Python 失败退出码 | 手动运行 | OPEN | D21 |
+| [023](023-presentation-design-baseline.md) | 热更新设计与当前题库的差异 | 文档同步 | OPEN | HOT-UPDATE |
 
 状态为 `OPEN`、`FIXED`（附测试证据）或 `WONTFIX`（附原因）。新问题接着编号，修复后保留文件。
 

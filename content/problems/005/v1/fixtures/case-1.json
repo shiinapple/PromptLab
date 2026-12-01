@@ -1,40 +1,32 @@
 [
   {
-    "id": "ok",
-    "rawOutput": "deep blue calm",
+    "id": "in-order",
+    "rawOutput": "决定：\n下周起试行新排班。\n待办：\n1. 王敏周四前整理新品方案。\n2. 李强周五前确认咖啡豆采购。",
     "verdict": "PASSED",
     "failedCheckIds": []
   },
   {
-    "id": "period",
-    "rawOutput": "deep blue calm.",
+    "id": "reversed",
+    "rawOutput": "待办：\n1. 王敏周四前整理新品方案。\n决定：\n下周起试行新排班。",
     "verdict": "WRONG_ANSWER",
     "failedCheckIds": [
-      "three-words"
+      "heading-order"
     ]
   },
   {
-    "id": "four",
-    "rawOutput": "deep blue calm sea",
+    "id": "inline-not-heading",
+    "rawOutput": "本周决定：试行新排班。待办：王敏周四前整理新品方案。",
     "verdict": "WRONG_ANSWER",
     "failedCheckIds": [
-      "three-words"
+      "heading-order"
     ]
   },
   {
-    "id": "chinese",
-    "rawOutput": "春天 温暖 花开",
+    "id": "missing-todo",
+    "rawOutput": "决定：\n下周起试行新排班。",
     "verdict": "WRONG_ANSWER",
     "failedCheckIds": [
-      "three-words"
-    ]
-  },
-  {
-    "id": "double-space",
-    "rawOutput": "deep  blue calm",
-    "verdict": "WRONG_ANSWER",
-    "failedCheckIds": [
-      "three-words"
+      "heading-order"
     ]
   }
 ]

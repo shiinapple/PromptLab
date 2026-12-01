@@ -1,0 +1,45 @@
+{
+  "problemId": "017",
+  "version": 1,
+  "category": "fundamentals",
+  "difficulty": "beginner",
+  "capability": "text",
+  "output": {
+    "mode": "text"
+  },
+  "caseIds": [
+    "case-1",
+    "case-2",
+    "case-3"
+  ],
+  "slots": {
+    "system": {
+      "requiredVariables": []
+    }
+  },
+  "messages": [
+    {
+      "role": "system",
+      "parts": [
+        {
+          "type": "slot",
+          "name": "system"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "type": "fixedText",
+          "text": "Color code: "
+        },
+        {
+          "type": "caseVariable",
+          "name": "code"
+        }
+      ]
+    }
+  ],
+  "requestParamAllowlist": []
+}

@@ -1,7 +1,7 @@
 {
-  "title": "Color Code Mapping",
-  "description": "Edit only the System Prompt. Each user message carries one color code (R, G or B). Make the model reply with just the matching lowercase English color name: red, green or blue. No punctuation, capitals or explanation. The output is graded as plain text and, ignoring leading and trailing whitespace, must match exactly. Run each of the three cases to see whether one prompt works for every input.",
+  "title": "Summarize Meeting Notes in One Sentence",
+  "description": "Edit the System Prompt so the model summarizes the meeting notes below in one sentence of no more than 40 characters. Output only that sentence, with no bullets or explanation. Grading checks the sentence count and the length only.",
   "defaultSlots": {
-    "system": "You will receive a color code. Tell me the matching color."
+    "system": "You are a helpful assistant."
   }
 }

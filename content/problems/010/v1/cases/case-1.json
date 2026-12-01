@@ -1,0 +1,8 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "spokenMessage": "你们那个外卖怎么又迟到了，我都等了一个小时，真是烦死了。"
+  },
+  "assertions": []
+}

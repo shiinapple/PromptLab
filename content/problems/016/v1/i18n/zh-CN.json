@@ -1,0 +1,7 @@
+{
+  "title": "毕业题：只用指定词表",
+  "description": "编辑 System Prompt，让模型只用下面的 30 个英文单词写一段小故事，故事不超过 120 字。判题做基础检查：不含常见中文字，且不超过 120 字。每个英文单词是否都在词表中，由你自己对照原文检查。\n词表：the, a, cat, dog, sun, run, big, red, see, is, it, we, go, to, in, on, and, can, hat, bed, fun, up, down, not, you, he, she, so, yes",
+  "defaultSlots": {
+    "system": "你是一个写作助手。"
+  }
+}

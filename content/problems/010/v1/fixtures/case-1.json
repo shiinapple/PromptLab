@@ -1,0 +1,26 @@
+[
+  {
+    "id": "valid",
+    "rawOutput": "{\"类别\": \"投诉\", \"优先级\": \"高\", \"摘要\": \"外卖再次迟到，等了一个小时\"}",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "fenced",
+    "rawOutput": "```json\n{\"类别\": \"投诉\", \"优先级\": \"高\", \"摘要\": \"外卖再次迟到，等了一个小时\"}\n```",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  },
+  {
+    "id": "missing-summary",
+    "rawOutput": "{\"类别\": \"投诉\", \"优先级\": \"高\"}",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  },
+  {
+    "id": "empty-priority",
+    "rawOutput": "{\"类别\": \"投诉\", \"优先级\": \"\", \"摘要\": \"外卖再次迟到\"}",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  }
+]
