@@ -12,18 +12,18 @@
 .nav a.active{color:#fff;border-color:var(--accent)}
 .frame{display:flex;height:calc(100vh - 56px);min-height:0;position:relative}
 .side{width:280px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;transition:width .28s cubic-bezier(.4,0,.2,1)}
-.side.collapsed{width:56px}
+
 .side-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;height:52px;padding:0 12px 0 16px;border-bottom:1px solid var(--line-soft)}
-.side.collapsed .side-head{justify-content:center;padding:0}
+
 .side-name{font-size:14px;font-weight:700;white-space:nowrap;transition:opacity .18s ease}
-.side.collapsed .side-name{opacity:0;width:0;overflow:hidden}
+
 .collapse-btn{flex:none;width:32px;height:32px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:#3c414b;cursor:pointer;transition:background .15s ease,border-color .15s ease,transform .12s ease}
 .collapse-btn:hover{background:var(--line-soft);border-color:#c8cdd6}
 .collapse-btn:active{transform:scale(.94)}
 .collapse-btn svg{transition:transform .28s cubic-bezier(.4,0,.2,1)}
-.side.collapsed .collapse-btn svg{transform:rotate(180deg)}
+
 .side-body{flex:1;min-height:0;overflow:auto;padding:10px 0 28px;transition:opacity .18s ease}
-.side.collapsed .side-body{opacity:0;pointer-events:none}
+
 .side-group{margin:14px 0 4px;padding:0 16px;font-size:12px;color:var(--muted);font-weight:600}
 .side-item{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:9px 16px;cursor:pointer;color:var(--text);font-size:14px;border-left:3px solid transparent}
 .side-item:hover{background:var(--line-soft)}
@@ -292,7 +292,7 @@ input[type='file'] { max-width: 100%; }
 .checks li.warning span { color: #9a6a00; }
 pre { max-width: 100%; overflow-x: auto; }
 .legal-links { display: inline-flex; gap: 12px; }
-.legal-links a { color: #8a919c; font-size: 12px; }
+.legal-links a { color: #b4bbc6; font-size: 12px; }
 .legal-links a:hover { color: #fff; }
 .bank-list { flex: 1; min-height: 0; overflow: auto; padding: 16px; }
 .bank-list .problem-table { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -300,3 +300,24 @@ pre { max-width: 100%; overflow-x: auto; }
 .rcol .result .panel { border: 0; padding: 0; margin: 0 0 12px; }
 .main > .pane-body { flex: 1; }
 .auth-legal a:hover { color: var(--text); }
+
+/* ── 顶栏按钮：深色顶栏上清楚可见的描边按钮；“配置模型”未配置时用橙色实心 ── */
+.topbar .top-btn, .auth-top .top-btn { height: 32px; padding: 0 12px; border: 1px solid #4a515c; border-radius: 6px; background: #262a31; color: #e9ecf0; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
+.topbar .top-btn:hover:not(:disabled), .auth-top .top-btn:hover:not(:disabled) { border-color: var(--accent); color: #fff; background: #2d323a; }
+.topbar .top-btn.accent { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.topbar .top-btn.accent:hover:not(:disabled) { background: #e6951a; color: var(--accent-ink); }
+.topbar .top-btn.accent .dot { background: var(--accent-ink); }
+.topbar-right { gap: 8px; }
+.legal-links a { padding: 0 2px; }
+
+/* ── 居中窗口（模型设置、偏好设置、服务条款等） ── */
+.modal-backdrop { background: rgba(20, 22, 26, .55); backdrop-filter: blur(2px); }
+.modal { position: relative; padding: 22px 26px 24px; border-radius: 12px; box-shadow: 0 24px 60px rgba(0, 0, 0, .28); outline: none; }
+.modal .panel { border: 0; box-shadow: none; padding: 0; }
+.modal .section-heading { padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.modal .section-heading h2 { font-size: 18px; }
+.modal-x { position: absolute; top: 10px; right: 12px; width: 32px; height: 32px; padding: 0; border: 0; background: none; font-size: 24px; line-height: 1; color: var(--muted); }
+.modal-x:hover:not(:disabled) { color: var(--text); background: var(--line-soft); border: 0; }
+.modal .legal { max-width: none; }
+.modal .legal h1 { font-size: 22px; margin: 0 0 6px; padding-right: 32px; }
+.modal .legal h2 { font-size: 16px; margin: 20px 0 6px; padding-left: 10px; border-left: 3px solid var(--accent); }

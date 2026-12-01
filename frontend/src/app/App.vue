@@ -24,6 +24,7 @@ import AdminPanel from '../admin/AdminPanel.vue'
 import { isAdmin } from '../admin/adminApi'
 import { dismissGuide, guideDismissed } from '../guide/guide'
 import { getLocale, t, type Locale } from '../i18n/locale'
+import Dialog from '../ui/Dialog.vue'
 import LegalPage from '../legal/LegalPage.vue'
 import { legalKindFromHash } from '../legal/legal'
 
@@ -104,7 +105,6 @@ function onPrefsSaved(saved: Settings) {
 // 带题目或运行参数的链接直接进入题库，其余从新手教程开始；首页（第 0 课与题库列表）不能做题。
 const deepLink = new URLSearchParams(location.search)
 const section = ref<'course' | 'bank'>(deepLink.has('problem') || deepLink.has('run') ? 'bank' : 'course')
-const sideOpen = ref(true)
 const lessonNo = ref(0)
 const currentLesson = computed(() => lessons.find(item => item.n === lessonNo.value) ?? lessons[0])
 
@@ -195,22 +195,22 @@ function startHorizontal(event: PointerEvent) {
   <div v-if="accountMode && authRequired" class="auth-page">
     <header class="auth-top">
       <div class="brand">Prompt<span>Practice</span></div>
-      <button type="button" class="text-btn" :disabled="busy || loading" :lang="otherLocale" @click="changeLocale(otherLocale)">
+      <button type="button" class="top-btn" :disabled="busy || loading" :lang="otherLocale" @click="changeLocale(otherLocale)">
         {{ otherLocale === 'en' ? 'English' : '中文' }}
       </button>
     </header>
     <main class="auth-main">
       <!-- 未登录也要能看到隐私政策和服务条款（注册前必读），并处理邮件里的验证/重置链接。 -->
-      <LegalPage v-if="legal" :kind="legal" class="auth-card" />
-      <template v-else>
-        <EmailLinks class="auth-card" @verified="onEmailVerified" @password-reset="accountDeleted" />
-        <LoginForm class="auth-card" @signed-in="signedIn" />
-      </template>
+      <EmailLinks class="auth-card" @verified="onEmailVerified" @password-reset="accountDeleted" />
+      <LoginForm class="auth-card" @signed-in="signedIn" />
     </main>
     <footer class="auth-legal legal-links">
       <a href="#privacy">{{ t('隐私政策', 'Privacy') }}</a>
       <a href="#terms">{{ t('服务条款', 'Terms') }}</a>
     </footer>
+    <Dialog v-if="legal" @close="leaveLegal">
+      <LegalPage :kind="legal" />
+    </Dialog>
   </div>
   <div v-else class="app">
     <header class="topbar">
@@ -224,24 +224,24 @@ function startHorizontal(event: PointerEvent) {
         </nav>
       </div>
       <div class="topbar-right">
-        <button type="button" class="text-btn" :disabled="busy || loading" :lang="otherLocale" @click="changeLocale(otherLocale)">
+        <button type="button" class="top-btn" :disabled="busy || loading" :lang="otherLocale" @click="changeLocale(otherLocale)">
           {{ otherLocale === 'en' ? 'English' : '中文' }}
         </button>
-        <button type="button" class="text-btn" :disabled="busy" @click="guideOpen = true">{{ t('查看引导', 'Show guide') }}</button>
+        <button type="button" class="top-btn" :disabled="busy" @click="guideOpen = true">{{ t('查看引导', 'Show guide') }}</button>
         <span class="legal-links">
           <a href="#privacy">{{ t('隐私政策', 'Privacy') }}</a>
           <a href="#terms">{{ t('服务条款', 'Terms') }}</a>
         </span>
         <template v-if="accountMode && profile">
-          <button type="button" class="text-btn" :disabled="busy" :aria-expanded="prefsOpen" aria-controls="settings-panel" @click="prefsOpen = !prefsOpen">
+          <button type="button" class="top-btn" :disabled="busy" :aria-expanded="prefsOpen" aria-controls="settings-panel" @click="prefsOpen = !prefsOpen">
             {{ t('偏好设置', 'Preferences') }}
           </button>
-          <button v-if="admin" id="admin-toggle" type="button" class="text-btn" :disabled="busy" :aria-expanded="adminOpen" aria-controls="admin-panel"
+          <button v-if="admin" id="admin-toggle" type="button" class="top-btn" :disabled="busy" :aria-expanded="adminOpen" aria-controls="admin-panel"
             @click="adminOpen = !adminOpen">{{ t('题库管理', 'Problem admin') }}</button>
           <span class="account-mail">{{ profile.email }}</span>
-          <button type="button" class="text-btn" :disabled="busy" @click="signOut">{{ t('退出', 'Sign out') }}</button>
+          <button type="button" class="top-btn" :disabled="busy" @click="signOut">{{ t('退出', 'Sign out') }}</button>
         </template>
-        <button id="settings-toggle" type="button" class="model-btn" :class="{ on: ready() }" :disabled="busy"
+        <button id="settings-toggle" type="button" class="top-btn model-btn" :class="{ on: ready(), accent: !ready() }" :disabled="busy"
           :aria-expanded="settingsOpen" aria-controls="model-settings" @click="settingsOpen = !settingsOpen">
           <span class="dot" aria-hidden="true" />{{ t('配置模型', 'Configure model') }}
         </button>
@@ -249,13 +249,9 @@ function startHorizontal(event: PointerEvent) {
     </header>
 
     <div class="frame">
-      <aside class="side" :class="{ collapsed: !sideOpen }" :aria-label="section === 'course' ? t('课程目录', 'Course outline') : t('题目目录', 'Problem list')">
+      <aside class="side" :aria-label="section === 'course' ? t('课程目录', 'Course outline') : t('题目目录', 'Problem list')">
         <div class="side-head">
           <span class="side-name">{{ section === 'course' ? t('新手教程', 'Course') : t('题库', 'Problems') }}</span>
-          <button type="button" class="collapse-btn" :aria-expanded="sideOpen" :aria-label="sideOpen ? t('收起目录', 'Collapse list') : t('展开目录', 'Expand list')"
-            :title="sideOpen ? t('收起目录', 'Collapse list') : t('展开目录', 'Expand list')" @click="sideOpen = !sideOpen">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 10l-2 2 2 2"/></svg>
-          </button>
         </div>
         <div class="side-body">
           <template v-if="section === 'course'">
@@ -282,8 +278,7 @@ function startHorizontal(event: PointerEvent) {
       </aside>
 
       <main class="main">
-        <LegalPage v-if="legal" :kind="legal" class="pane-body" />
-        <template v-else>
+        <template v-if="true">
           <div class="main-head">
             <h1 class="main-title">{{ adminOpen ? t('题库管理', 'Problem admin') : mainTitle }}</h1>
             <span v-if="!adminOpen" class="main-sub">
@@ -403,15 +398,18 @@ function startHorizontal(event: PointerEvent) {
       </main>
     </div>
 
-    <div v-if="settingsOpen" class="modal-backdrop" @click.self="closeSettings">
-      <div id="model-settings" class="modal" role="dialog" aria-modal="true" aria-labelledby="connection-title">
+    <Dialog v-if="legal" @close="leaveLegal">
+      <LegalPage :kind="legal" />
+    </Dialog>
+    <Dialog v-if="settingsOpen" :closable="false" @close="closeSettings">
+      <div id="model-settings" aria-labelledby="connection-title">
         <ModelSettings :store="store" :transport="transport" @saved="syncConnection" @close="closeSettings" />
       </div>
-    </div>
-    <div v-if="accountMode && prefsOpen && profile" class="modal-backdrop" @click.self="prefsOpen = false">
-      <div id="settings-panel" class="modal" role="dialog" aria-modal="true">
+    </Dialog>
+    <Dialog v-if="accountMode && prefsOpen && profile" :closable="false" @close="prefsOpen = false">
+      <div id="settings-panel">
         <SettingsPanel @saved="onPrefsSaved" @close="prefsOpen = false" @deleted="onAccountDeleted" />
       </div>
-    </div>
+    </Dialog>
   </div>
 </template>
