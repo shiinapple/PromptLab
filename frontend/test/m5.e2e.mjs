@@ -7,6 +7,8 @@ const q = JSON.stringify
 const node = selector => `document.querySelector(${q(selector)})`
 const text = selector => `${node(selector)}?.textContent.trim()`
 const value = selector => `${node(selector)}?.value`
+// 目录里的题目按钮，按题号前缀查找。
+const sideItem = id => `[...document.querySelectorAll('.side-item')].find(el => el.textContent.trim().startsWith(${q(id)}))`
 const button = label => `[...document.querySelectorAll('button')].find(el => el.textContent.trim() === ${q(label)})`
 const runId = "new URL(location.href).searchParams.get('run')"
 
@@ -21,7 +23,7 @@ async function chooseLocale(browser, locale, { keyboard = false } = {}) {
   await browser.waitFor(`document.documentElement.lang === ${q(locale)} && ${text('h1')} === ${q(
     locale === 'en' ? 'Requirements to Test Cases' : '需求转测试用例',
   )}`, `localized problem (${locale})`)
-  assert.ok(await browser.page(`document.querySelector('nav button[aria-pressed=true]').textContent.includes(${text('h1')})`))
+  assert.ok(await browser.page(`document.querySelector('.side-item.on').textContent.includes(${text('h1')})`))
 }
 
 async function key(browser, name, modifiers = 0) {
@@ -208,7 +210,7 @@ async function verifyLocale(browser, mock, origin) {
   const beforeReload = browser.requests.length
   await browser.page("localStorage.setItem('promptlab.locale', 'zh-CN')")
   await browser.cdp('Page.reload')
-  await browser.waitFor("document.documentElement.lang === 'en' && document.querySelector('nav button[aria-pressed=true]')?.textContent.includes('Requirements to Test Cases')", 'server locale wins after reload')
+  await browser.waitFor("document.documentElement.lang === 'en' && document.querySelector('.side-item.on')?.textContent.includes('Requirements to Test Cases')", 'server locale wins after reload')
   assert.ok(requests(browser, beforeReload, (url, method) => url.pathname === '/api/settings' && method === 'GET').length > 0)
   const afterReload = await browser.page(value('#prompt'))
   await browser.page(`(() => {
@@ -291,10 +293,13 @@ async function verifyResponsive(browser, app) {
     await browser.go(app)
     await browser.waitFor("document.querySelector('#prompt') && document.querySelector('#history-heading')", 'workspace and history loaded')
     await browser.clickText('查看引导')
+    // 练习记录在题目面板的第二个标签里，先切过去确认可见，再切回题目描述。
+    await browser.clickText('练习记录')
     for (const part of ['nav', '.guide', '#history-heading']) {
       assert.ok(await browser.page(`${node(part)}?.getClientRects().length > 0`), part)
       await noOverflow(browser, `${width}px ${part}`)
     }
+    await browser.clickText('题目描述')
     const toggle = node('[aria-controls=problem-body]')
     const mobile = width === 375
     await disclosure(browser, !mobile)
@@ -358,7 +363,8 @@ async function labels(browser, fields) {
 async function verifyKeyboard(browser, mock, raw, origin) {
   await browser.cdp('Page.bringToFront')
   await viewport(browser, 1280, 800)
-  await activate(browser, button('002 · 需求转测试用例'))
+  await activate(browser, button('题库'))
+  await activate(browser, sideItem('002'))
   await browser.waitFor(`${text('h1')} === '需求转测试用例'`, 'selected problem by keyboard')
   await chooseLocale(browser, 'en', { keyboard: true })
   const addition = '\nUse JSON only.  '

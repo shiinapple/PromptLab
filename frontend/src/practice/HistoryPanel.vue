@@ -128,8 +128,8 @@ watch(() => [props.problemId, props.revision], refresh, { immediate: true })
 </template>
 
 <style scoped>
-.runs { list-style: none; padding: 0; margin: 0 0 var(--space-3); }
-.runs li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); border-top: 1px solid var(--color-muted); padding: var(--space-2) 0; }
-.row-actions { display: flex; gap: var(--space-2); flex-shrink: 0; }
-.feedback.error { color: var(--color-error-text); background: var(--color-error-surface); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); }
+.runs { list-style: none; padding: 0; margin: 0 0 12px; }
+.runs li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 8px 0; }
+.row-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.feedback.error { color: var(--bad); background: var(--bad-bg); border-radius: 6px; padding: 8px 12px; }
 </style>

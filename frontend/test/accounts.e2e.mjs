@@ -222,7 +222,8 @@ async function verifyAdmin({ openContext, signIn, app }) {
   await alice.page("document.querySelector('#admin-publish').click()")
   await alice.waitFor("document.querySelector('#admin-panel [role=status]')?.textContent.includes('已发布 909 v1')", 'published')
   await alice.clickText('返回练习')
-  await alice.waitFor("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === '909 · 新题目')", 'new problem in practice list')
+  await alice.clickText('题库')
+  await alice.waitFor("[...document.querySelectorAll('.side-item')].some(b => b.textContent.trim().startsWith('909'))", 'new problem in practice list')
   console.log('PASS P7 admin: create, check, save and publish a problem; non-admins see no entry')
 }
 

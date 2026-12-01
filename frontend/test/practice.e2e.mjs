@@ -153,7 +153,13 @@ try {
       node.value = ${JSON.stringify(value)}; node.dispatchEvent(new Event('input', { bubbles: true })); })()`)
   }
   async function clickText(text) {
-    await page(`[...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(text)}).click()`)
+    const found = await page(`(() => { const button = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(text)}); button?.click(); return Boolean(button) })()`)
+    assert.ok(found, `No button "${text}" among: ${await page("[...document.querySelectorAll('button')].map(b => b.textContent.trim()).join(' | ')")}`)
+  }
+  // 目录里的题目按钮文字是“题号 + 标题 + 分类”，按题号前缀点击。
+  async function clickSide(id) {
+    const found = await page(`(() => { const item = [...document.querySelectorAll('.side-item')].find(node => node.textContent.trim().startsWith(${JSON.stringify(id)})); item?.click(); return Boolean(item) })()`)
+    assert.ok(found, `No side item ${id}`)
   }
   async function fileInput(filename) {
     const { root: document } = await send('DOM.getDocument')
@@ -176,9 +182,9 @@ try {
     if (method === 'Network.requestWillBeSentExtraInfo') networkHeaders.set(params.requestId, params.headers)
   })
   await send('Network.enable', { maxPostDataSize: 2_000_000 })
-  await send('Page.navigate', { url: origin })
+  await send('Page.navigate', { url: origin + '/?problem=001' })
   await waitFor("document.querySelector('h1')?.textContent === '月港酒馆的守夜人'", 'first published problem')
-  assert.equal(await page("document.querySelector('label[for=prompt]').textContent"), 'System Prompt')
+  assert.equal(await page("document.querySelector('label[for=prompt]').textContent"), '系统提示词')
   const tavernDraft = '你是艾琳。只输出 JSON。'
   const testDraft = '保留 002 草稿 {{requirement}}'
   await change('#prompt', tavernDraft)
@@ -189,7 +195,7 @@ try {
     { role: 'system', content: tavernDraft },
     { role: 'user', content: '外面下了很大的雨，我可以在这里待到天亮吗？' },
   ])
-  await clickText('002 · 需求转测试用例')
+  await clickSide('002')
   await waitFor("document.querySelector('h1')?.textContent === '需求转测试用例'", 'switch to 002')
   await change('#prompt', testDraft)
   const pendingTavern = await (await fetch(`${origin}/api/runs/${tavernRun}`)).json()
@@ -198,9 +204,9 @@ try {
   assert.match(await page("document.querySelector('#run-id').textContent"), /^001 ·/)
   await change('#raw', '{"name":"艾琳","reply":"去炉火边坐吧。"}')
   await confirmGrade('JSON 格式通过；内容未自动评价')
-  await clickText('001 · 月港酒馆的守夜人')
+  await clickSide('001')
   await waitFor(`document.querySelector('#prompt')?.value === ${JSON.stringify(tavernDraft)}`, '001 draft restored')
-  await clickText('002 · 需求转测试用例')
+  await clickSide('002')
   await waitFor(`document.querySelector('#prompt')?.value === ${JSON.stringify(testDraft)}`, '002 draft restored')
   await send('Page.navigate', { url: origin + '/?problem=002&run=' + tavernRun })
   await waitFor("document.querySelector('h1')?.textContent === '月港酒馆的守夜人'", 'run determines problem on reload')
@@ -304,7 +310,7 @@ try {
   const status = text => waitFor(`document.querySelector('#run-status')?.textContent.trim() === ${JSON.stringify(text)}`, text)
   const resultState = ({ rawOutput, verdict, checks }) => [rawOutput, verdict, checks]
   const saveConnection = () => clickText('保存连接')
-  const settingsOpen = () => clickText('模型设置')
+  const settingsOpen = () => clickText('配置模型')
   const modelTest = async () => {
     await clickText('测试连接')
     await waitFor("document.querySelector('#model-feedback')?.textContent.includes('连接成功')", 'connection test')
@@ -638,7 +644,7 @@ try {
   assert.equal(primary.records.filter(row => row.url === '/probe').length, allowedBefore + 1)
   await page(`fetch(${JSON.stringify(other.origin + '/probe')}).catch(() => false)`)
   assert.equal(other.records.some(row => row.url === '/probe'), false)
-  await clickText('Model settings')
+  await clickText('Configure model')
   assert.equal(await page("document.querySelector('#connection-title').textContent"), 'Model connection')
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
   assert.equal(await page("document.documentElement.scrollWidth === window.innerWidth"), true)

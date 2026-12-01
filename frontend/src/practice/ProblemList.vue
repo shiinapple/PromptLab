@@ -2,88 +2,108 @@
 import { computed, ref } from 'vue'
 import type { ProblemProgress, ProblemSummary } from './api'
 import { t } from '../i18n/locale'
+import { categoryLabel, difficultyLabel } from './labels'
 
-const props = defineProps<{ problems: ProblemSummary[]; progress: ProblemProgress[]; current?: string; loading: boolean }>()
-defineEmits<{ select: [id: string] }>()
+// 题库首页：搜索 + 分类/难度筛选 + 题目表格（含每题用例通过进度）。点击题目进入做题页。
+const props = defineProps<{ problems: ProblemSummary[]; progress: ProblemProgress[]; loading: boolean }>()
+defineEmits<{ open: [id: string] }>()
 
+const query = ref('')
 const category = ref('')
 const difficulty = ref('')
 
-// 题库可以加新的分类或难度，没有译名时直接显示原值。
-const categoryNames: Record<string, () => string> = {
-  fundamentals: () => t('基础', 'Fundamentals'),
-  development: () => t('开发', 'Development'),
-  business: () => t('业务', 'Business'),
-  roleplay: () => t('角色扮演', 'Role play'),
-  security: () => t('安全', 'Security'),
-}
-const difficultyNames: Record<string, () => string> = {
-  beginner: () => t('入门', 'Beginner'),
-  basic: () => t('基础', 'Basic'),
-  intermediate: () => t('进阶', 'Intermediate'),
-  advanced: () => t('高级', 'Advanced'),
-}
-
-function categoryName(value: string) { return categoryNames[value]?.() ?? value }
-function difficultyName(value: string) { return difficultyNames[value]?.() ?? value }
-
+// 筛选项由题库数据生成，新增题目时无需改组件。
 const categories = computed(() => [...new Set(props.problems.map(item => item.category))])
 const difficulties = computed(() => [...new Set(props.problems.map(item => item.difficulty))])
+
 // 过滤后的题目，并把每题的进度并进来，模板里不用反复查找。
-const visible = computed(() => props.problems
-  .filter(item => (!category.value || item.category === category.value) && (!difficulty.value || item.difficulty === difficulty.value))
-  .map(item => {
-    const progress = props.progress.find(entry => entry.problemId === item.problemId)
-    return { ...item, progress, done: !!progress && progress.casesPassed === progress.casesTotal }
-  }))
+const visible = computed(() => {
+  const keyword = query.value.trim().toLowerCase()
+  return props.problems
+    .filter(item => (!category.value || item.category === category.value)
+      && (!difficulty.value || item.difficulty === difficulty.value)
+      && (!keyword || item.title.toLowerCase().includes(keyword) || item.problemId.includes(keyword)))
+    .map(item => {
+      const progress = props.progress.find(entry => entry.problemId === item.problemId)
+      return { ...item, progress, done: !!progress && progress.casesPassed === progress.casesTotal }
+    })
+})
 </script>
 
 <template>
-  <nav class="problem-list" :aria-label="t('题目列表', 'Problems')">
-    <div class="filters">
+  <section class="catalog" :aria-label="t('题库', 'Problems')">
+    <div class="filters" role="search">
+      <label class="search">
+        <span class="visually-hidden">{{ t('搜索题目', 'Search problems') }}</span>
+        <input v-model="query" type="search" :placeholder="t('搜索题号或题目名称', 'Search by number or title')">
+      </label>
       <label>
         {{ t('分类', 'Category') }}
         <select v-model="category">
           <option value="">{{ t('全部', 'All') }}</option>
-          <option v-for="value in categories" :key="value" :value="value">{{ categoryName(value) }}</option>
+          <option v-for="item in categories" :key="item" :value="item">{{ categoryLabel(item) }}</option>
         </select>
       </label>
       <label>
         {{ t('难度', 'Difficulty') }}
         <select v-model="difficulty">
           <option value="">{{ t('全部', 'All') }}</option>
-          <option v-for="value in difficulties" :key="value" :value="value">{{ difficultyName(value) }}</option>
+          <option v-for="item in difficulties" :key="item" :value="item">{{ difficultyLabel(item) }}</option>
         </select>
       </label>
     </div>
-    <ul>
-      <li v-for="item in visible" :key="item.problemId" :class="{ current: current === item.problemId }">
-        <button type="button" :disabled="loading" :aria-pressed="current === item.problemId"
-          :aria-describedby="`problem-meta-${item.problemId}`" @click="$emit('select', item.problemId)">{{ item.problemId }} · {{ item.title }}</button>
-        <span :id="`problem-meta-${item.problemId}`" class="meta">
-          {{ categoryName(item.category) }} · {{ difficultyName(item.difficulty) }}<template v-if="item.progress">
-            · <span class="progress" :class="{ done: item.done }">{{ item.done ? '✓ ' : '' }}{{
-              t(`用例通过 ${item.progress.casesPassed}/${item.progress.casesTotal}`,
-                `${item.progress.casesPassed}/${item.progress.casesTotal} cases passed`) }}</span>
-          </template>
-        </span>
-      </li>
-    </ul>
-    <p v-if="!visible.length" class="help">{{ t('没有符合条件的题目。', 'No problems match these filters.') }}</p>
-  </nav>
+
+    <p v-if="loading" class="empty" role="status">{{ t('正在加载题目…', 'Loading problems…') }}</p>
+    <p v-else-if="!problems.length" class="empty">{{ t('暂无题目。', 'No problems yet.') }}</p>
+    <p v-else-if="!visible.length" class="empty">{{ t('没有符合条件的题目。', 'No problems match these filters.') }}</p>
+    <table v-else class="problem-table">
+      <thead>
+        <tr>
+          <th scope="col" class="col-number">{{ t('题号', 'No.') }}</th>
+          <th scope="col">{{ t('题目名称', 'Title') }}</th>
+          <th scope="col" class="col-category">{{ t('分类', 'Category') }}</th>
+          <th scope="col">{{ t('难度', 'Difficulty') }}</th>
+          <th scope="col" class="col-progress">{{ t('进度', 'Progress') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="item in visible" :key="item.problemId">
+          <td class="col-number num">{{ item.problemId }}</td>
+          <td><button type="button" class="title-link" @click="$emit('open', item.problemId)">{{ item.title }}</button></td>
+          <td class="col-category">{{ categoryLabel(item.category) }}</td>
+          <td><span class="difficulty">{{ difficultyLabel(item.difficulty) }}</span></td>
+          <td class="col-progress" :class="{ done: item.done }">
+            <template v-if="item.progress">{{ item.done ? '✓ ' : '' }}{{ item.progress.casesPassed }}/{{ item.progress.casesTotal }}</template>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
 </template>
 
 <style scoped>
-.problem-list { margin-bottom: var(--space-5); }
-.filters { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-3); }
-.filters label { display: flex; align-items: center; gap: var(--space-2); }
-ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--space-2); }
-li { display: grid; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-muted); border-radius: var(--radius-list); }
-li.current { border-color: var(--color-primary); }
-li button { inline-size: 100%; text-align: start; font-weight: var(--font-weight-medium); }
-.meta, .progress { color: var(--color-muted-ink); font-size: var(--font-size-label); }
-.progress.done { color: var(--color-success-text); }
-</style>
-<style scoped>
-li button[aria-pressed='true'] { box-shadow: var(--shadow-card); }
+.catalog { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 2px rgba(28,31,36,.04); overflow: hidden; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.filters label { display: inline-flex; align-items: center; gap: 8px; }
+.search { flex: 1 1 14rem; }
+.search input { width: 100%; }
+.empty { margin: 0; padding: 24px 16px; text-align: center; color: var(--muted); }
+.problem-table { width: 100%; border-collapse: collapse; font-size: 14px; border: 0; }
+.problem-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.problem-table td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.problem-table tbody tr:last-child td { border-bottom: 0; }
+.problem-table tbody tr:hover { background: var(--bg); }
+.col-number { width: 5rem; }
+.col-category { width: 10rem; }
+.col-progress { width: 6rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.col-progress.done { color: var(--ok); }
+.num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.title-link { all: unset; cursor: pointer; color: var(--text); font-weight: 600; }
+.title-link:hover { color: var(--accent); }
+.title-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.difficulty { display: inline-block; padding: 4px 8px; border-radius: 999px; background: var(--bg); color: var(--text); font-size: 12px; }
+@media (max-width: 48rem) {
+  .col-category { display: none; }
+  .problem-table th, .problem-table td { padding: 12px; }
+}
 </style>
