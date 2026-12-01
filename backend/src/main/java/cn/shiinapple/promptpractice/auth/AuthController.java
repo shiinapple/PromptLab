@@ -18,11 +18,18 @@ class AuthController {
     private final Accounts accounts;
     private final Sessions sessions;
     private final LoginLimits limits;
+    private final EmailFlows mail;
 
-    AuthController(Accounts accounts, Sessions sessions, LoginLimits limits) {
+    AuthController(Accounts accounts, Sessions sessions, LoginLimits limits, EmailFlows email) {
         this.accounts = accounts;
         this.sessions = sessions;
         this.limits = limits;
+        this.mail = email;
+    }
+
+    @GetMapping("/api/auth/options")
+    Options options() {
+        return new Options(mail.enabled());
     }
 
     @GetMapping("/api/auth/csrf")
@@ -54,8 +61,47 @@ class AuthController {
         } catch (IllegalArgumentException invalid) {
             throw new PracticeError(400, "INVALID_REGISTRATION");
         }
+        if (mail.enabled()) mail.sendVerification(id);
         sessions.login(request, id);
         return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping(path = "/api/auth/email/verify", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> verifyEmail(HttpServletRequest request) throws IOException {
+        var body = ApiInput.read(request, 8192);
+        ApiInput.fields(body, Set.of("token"));
+        String token = ApiInput.string(body.path("token"), 256);
+        limits.emailLink(request.getRemoteAddr());
+        mail.verify(token);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping("/api/auth/email/resend")
+    ResponseEntity<Void> resendVerification(HttpServletRequest request) {
+        limits.emailLink(request.getRemoteAddr());
+        mail.sendVerification(Sessions.owner(request));
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping(path = "/api/auth/password/forgot", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> forgotPassword(HttpServletRequest request) throws IOException {
+        var body = ApiInput.read(request, 8192);
+        ApiInput.fields(body, Set.of("email"));
+        String address = ApiInput.string(body.path("email"), 1024);
+        limits.emailLink(request.getRemoteAddr());
+        mail.requestReset(address);
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping(path = "/api/auth/password/reset", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> resetPassword(HttpServletRequest request) throws IOException {
+        var body = ApiInput.read(request, 8192);
+        ApiInput.fields(body, Set.of("token", "password"));
+        String token = ApiInput.string(body.path("token"), 256);
+        String password = ApiInput.string(body.path("password"), 1024);
+        limits.emailLink(request.getRemoteAddr());
+        mail.resetPassword(token, password);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     @PostMapping("/api/auth/logout")
@@ -68,6 +114,8 @@ class AuthController {
     Accounts.Profile me(HttpServletRequest request) {
         return Sessions.profile(request);
     }
+    record Options(boolean mail) {}
+
     record Csrf(String token, String headerName) {
         @Override
         public String toString() {

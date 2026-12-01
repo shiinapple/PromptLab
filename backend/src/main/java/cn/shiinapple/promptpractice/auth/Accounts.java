@@ -36,7 +36,7 @@ public class Accounts {
     public String create(String email, CharSequence password) {
         String normalized = normalizeEmail(email);
         if (normalized.getBytes(StandardCharsets.UTF_8).length > 254 || !EMAIL.matcher(normalized).matches()
-                || password.length() < 12 || password.length() > 256) {
+                || !validPassword(password)) {
             throw new IllegalArgumentException("Supply a valid email and a password of 12 to 256 characters");
         }
         String id = UUID.randomUUID().toString();
@@ -49,6 +49,14 @@ public class Accounts {
         return id;
     }
 
+    static boolean validPassword(CharSequence password) {
+        return password.length() >= 12 && password.length() <= 256;
+    }
+
+    String encode(CharSequence password) {
+        return passwords.encode(password);
+    }
+
     Optional<String> authenticate(String normalized, String password) {
         var account = jdbc.sql("""
                 SELECT id, password_hash FROM users WHERE email_normalized = ? AND state = 'ACTIVE'
@@ -58,8 +66,10 @@ public class Accounts {
     }
 
     Optional<Profile> active(String id) {
-        return jdbc.sql("SELECT id, email_normalized FROM users WHERE id = ? AND state = 'ACTIVE'")
-                .param(id).query((rs, row) -> new Profile(rs.getString(1), rs.getString(2))).optional();
+        return jdbc.sql("""
+                SELECT id, email_normalized, email_verified_at IS NOT NULL FROM users WHERE id = ? AND state = 'ACTIVE'
+                """).param(id).query((rs, row) -> new Profile(rs.getString(1), rs.getString(2), rs.getBoolean(3)))
+                .optional();
     }
 
     Set<String> activeIds() {
@@ -84,7 +94,7 @@ public class Accounts {
         if (deleted == 0) throw new PracticeError(401, "AUTH_REQUIRED");
     }
 
-    record Profile(String userId, String email) {
+    record Profile(String userId, String email, boolean emailVerified) {
         @Override
         public String toString() {
             return "Profile[redacted]";

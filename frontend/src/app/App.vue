@@ -12,6 +12,7 @@ import ManualRunSection from '../practice/ManualRunSection.vue'
 import CheckList from '../practice/CheckList.vue'
 import HistoryPanel from '../practice/HistoryPanel.vue'
 import LoginForm from '../account/LoginForm.vue'
+import EmailLinks from '../account/EmailLinks.vue'
 import ModelSettings from '../model/ModelSettings.vue'
 import OnboardingBanner from '../guide/OnboardingBanner.vue'
 import { dismissGuide, guideDismissed } from '../guide/guide'
@@ -68,6 +69,10 @@ function onAccountDeleted() {
   accountDeleted()
 }
 
+function onEmailVerified() {
+  if (profile.value) profile.value = { ...profile.value, emailVerified: true }
+}
+
 function onPrefsSaved(saved: Settings) {
   editorPrefs.value = saved.editorPrefs
 }
@@ -97,6 +102,7 @@ function onPrefsSaved(saved: Settings) {
   </header>
   <main>
     <h1>{{ problem?.title ?? t('Prompt 练习', 'Prompt practice') }}</h1>
+    <EmailLinks v-if="accountMode" :profile="profile" @verified="onEmailVerified" @password-reset="accountDeleted" />
     <LoginForm v-if="accountMode && authRequired" @signed-in="signedIn" />
     <p v-if="loading" role="status">{{ t('正在加载题目…', 'Loading problem…') }}</p>
     <div v-if="conflict" class="feedback error" role="alert" aria-live="assertive">
