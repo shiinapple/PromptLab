@@ -1,18 +1,17 @@
 {
   "caseId": "case-1",
-  "inputLocale": "en",
+  "inputLocale": "zh-CN",
   "variables": {
-    "request": "Describe the sea."
+    "weeklyReport": "本周周报：门店营业额同比提升 8%。经讨论，决定下周起试行新排班。待办：王敏周四前整理新品方案；李强周五前确认咖啡豆采购。"
   },
   "assertions": [
     {
-      "id": "three-words",
-      "op": "matches",
-      "pattern": "[A-Za-z]+ [A-Za-z]+ [A-Za-z]+",
-      "label": {
-        "zh-CN": "恰好三个英文词段、单个空格分隔",
-        "en": "Exactly three ASCII words, single spaces"
-      }
+      "id": "heading-order",
+      "op": "linePrefixesInOrder",
+      "words": [
+        "决定：",
+        "待办："
+      ]
     }
   ]
 }

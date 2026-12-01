@@ -94,7 +94,7 @@ public class ProblemImporter implements ApplicationRunner {
                 VALUES (:id, :version, :hash, :now, :problem, :schema) ON CONFLICT DO NOTHING
                 """).param("id", id).param("version", version).param("hash", pack.contentHash())
                 .param("now", now).param("problem", pack.problem().toString())
-                .param("schema", pack.schema().toString()).update();
+                .param("schema", schemaText(pack)).update();
         var stored = jdbc.sql("""
                 SELECT content_hash, problem_json IS NULL FROM problem_versions
                 WHERE problem_id = :id AND version = :version
@@ -109,7 +109,7 @@ public class ProblemImporter implements ApplicationRunner {
                     UPDATE problem_versions SET problem_json = :problem, schema_json = :schema
                     WHERE problem_id = :id AND version = :version
                     """).param("id", id).param("version", version).param("problem", pack.problem().toString())
-                    .param("schema", pack.schema().toString()).update();
+                    .param("schema", schemaText(pack)).update();
         }
         for (var text : pack.translations().entrySet()) {
             jdbc.sql("""
@@ -138,6 +138,11 @@ public class ProblemImporter implements ApplicationRunner {
                     .param("fixtures", problemCase.fixtures().toString()).update();
         }
         return inserted == 1;
+    }
+
+    // Text packs without schema.json store NULL.
+    private static String schemaText(ProblemPack pack) {
+        return pack.schema() == null ? null : pack.schema().toString();
     }
 
     public record Result(int versions, int added) {

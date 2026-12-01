@@ -1,0 +1,7 @@
+{
+  "title": "Few-shot: Spoken Message to Ticket",
+  "description": "Edit the System Prompt so the model turns the customer message below into one JSON ticket with the fields 类别, 优先级 and 摘要, following the examples. Output only the JSON, with no code block and no explanation. Grading checks that all three fields exist and are not empty.\nExample 1: \"这个 App 老是闪退，我都用不了。\" → {\"类别\": \"故障\", \"优先级\": \"高\", \"摘要\": \"App 经常闪退，无法使用\"}\nExample 2: \"能不能把会员价再便宜点？\" → {\"类别\": \"咨询\", \"优先级\": \"低\", \"摘要\": \"希望降低会员价格\"}",
+  "defaultSlots": {
+    "system": "You are a customer service assistant."
+  }
+}

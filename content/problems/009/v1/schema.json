@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "owner",
+    "task",
+    "due",
+    "priority"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "owner": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "task": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "due": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "priority": {
+      "type": "string",
+      "pattern": "\\S"
+    }
+  }
+}

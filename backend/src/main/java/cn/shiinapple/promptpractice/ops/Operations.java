@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Arrays;
@@ -43,15 +44,25 @@ public class Operations {
                         var result = problems.importDirectory(Path.of(args[1]));
                         System.out.println("Imported " + result.added() + " new of " + result.versions() + " problem versions");
                     }
-                    default -> throw usage();
+                                    default -> { return usage(); }
                 }
             } else {
-                throw usage();
+                return usage();
             }
             return 0;
-        } catch (PracticeError | IllegalArgumentException error) {
-            System.err.println(error.getMessage());
-        } catch (IOException | SQLException error) {
+        } catch (InvalidPathException error) {
+            System.err.println("Invalid backup directory path");
+        } catch (PracticeError error) {
+            System.err.println(switch (error.getMessage()) {
+                case "EMAIL_ALREADY_EXISTS" -> "EMAIL_ALREADY_EXISTS";
+                case "RESOURCE_NOT_FOUND" -> "RESOURCE_NOT_FOUND";
+                case "ACCOUNT_NOT_DISABLED_OR_MISSING" -> "ACCOUNT_NOT_DISABLED_OR_MISSING";
+                case "TEMPORARILY_UNAVAILABLE" -> "TEMPORARILY_UNAVAILABLE";
+                case null, default -> "Operation failed: PracticeError";
+            });
+        } catch (IllegalArgumentException error) {
+            System.err.println("Invalid argument. Check the email and password (12 to 256 characters) or the backup directory.");
+        } catch (IOException | SQLException | RuntimeException error) {
             System.err.println("Operation failed: " + error.getClass().getSimpleName());
         }
         return 1;
@@ -67,18 +78,19 @@ public class Operations {
             System.out.println("Restored and verified " + restored.database());
             System.out.println("Row counts " + restored.rowCounts());
             return 0;
-        } catch (IOException | SQLException | IllegalArgumentException error) {
+        } catch (IOException | SQLException | RuntimeException error) {
             System.err.println("Restore failed: " + error.getClass().getSimpleName());
             return 1;
         }
     }
 
-    private static IllegalArgumentException usage() {
-        return new IllegalArgumentException("""
+    private static int usage() {
+        System.err.print("""
                 Usage: --ops create-user EMAIL | disable-user EMAIL | delete-user EMAIL
                        --ops maintain | backup DIRECTORY | restore BACKUP_FILE NEW_DIRECTORY
                        --ops import-problems CONTENT_DIRECTORY
                 """);
+        return 1;
     }
 
     private void createUser(String email) throws IOException {

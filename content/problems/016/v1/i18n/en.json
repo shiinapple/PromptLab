@@ -1,0 +1,7 @@
+{
+  "title": "Graduation: Only the Given Words",
+  "description": "Edit the System Prompt so the model writes a short story using only the 30 English words below, no more than 120 characters. Grading runs basic checks only: no common Chinese characters, and no more than 120 characters. Check yourself that every English word is in the list.\nWord list: the, a, cat, dog, sun, run, big, red, see, is, it, we, go, to, in, on, and, can, hat, bed, fun, up, down, not, you, he, she, so, yes",
+  "defaultSlots": {
+    "system": "You are a writing assistant."
+  }
+}

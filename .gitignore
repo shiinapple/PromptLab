@@ -7,6 +7,7 @@
 node_modules/
 /backend/target/
 /frontend/dist/
+/frontend-demo/dist/
 *.tsbuildinfo
 
 # 本地数据与日志

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "english-only",
+    "rawOutput": "The cat is big. The dog can see the sun. The cat can run.",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "chinese-char",
+    "rawOutput": "The cat 的 ball is red.",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "no-common-chinese"
+    ]
+  },
+  {
+    "id": "too-long",
+    "rawOutput": "The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. The cat is big. ",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "length-limit"
+    ]
+  }
+]

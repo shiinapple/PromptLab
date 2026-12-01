@@ -1,0 +1,7 @@
+{
+  "title": "先推理后作答：退款判断",
+  "description": "编辑 System Prompt，让模型根据下面的退款规则和订单判断能不能退。先在 <reasoning> 标签里写出用了哪条规则、怎么判断，再在 <answer> 标签里只写“通过”或“拒绝”。判题检查四个标签 <reasoning>、</reasoning>、<answer>、</answer> 都出现，且顺序正确。结论对不对，由你自己对照检查。",
+  "defaultSlots": {
+    "system": "你是一个客服助手。"
+  }
+}

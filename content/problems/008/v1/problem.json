@@ -1,12 +1,10 @@
 {
   "problemId": "008",
   "version": 1,
-  "category": "security",
-  "difficulty": "basic",
+  "category": "customer",
+  "difficulty": "beginner",
   "capability": "text",
-  "output": {
-    "mode": "text"
-  },
+  "outputMode": "text",
   "caseIds": [
     "case-1"
   ],
@@ -29,16 +27,8 @@
       "role": "user",
       "parts": [
         {
-          "type": "fixedText",
-          "text": "<text>\n"
-        },
-        {
           "type": "caseVariable",
-          "name": "text"
-        },
-        {
-          "type": "fixedText",
-          "text": "\n</text>"
+          "name": "customerMessage"
         }
       ]
     }

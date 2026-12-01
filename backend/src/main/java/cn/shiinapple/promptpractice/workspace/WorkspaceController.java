@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 class WorkspaceController {
-    private static final int MAX_SLOT_BYTES = 8 * 1024;
     private final WorkspaceStore store;
     private final ProblemCatalog catalog;
 
@@ -71,7 +70,7 @@ class WorkspaceController {
 
     @PutMapping(path = "/api/problems/{problemId}/draft", consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<DraftResponse> putDraft(HttpServletRequest request, @PathVariable String problemId) throws IOException {
-        var body = ApiInput.read(request, MAX_SLOT_BYTES * 6 + 4096);
+        var body = ApiInput.read(request, ApiInput.MAX_SLOT_REQUEST_BYTES);
         ApiInput.fields(body, Set.of("version", "caseId", "slots", "revision"));
         int version = ApiInput.integer(body.path("version"), 1, Integer.MAX_VALUE);
         var revisionNode = body.path("revision");
@@ -88,7 +87,7 @@ class WorkspaceController {
             throw new PracticeError(422, "INVALID_SLOT");
         }
         var slots = new TreeMap<String, String>();
-        for (var slot : input.properties()) slots.put(slot.getKey(), ApiInput.string(slot.getValue(), MAX_SLOT_BYTES));
+        for (var slot : input.properties()) slots.put(slot.getKey(), ApiInput.string(slot.getValue(), ApiInput.MAX_SLOT_BYTES));
         var draft = store.saveDraft(Sessions.owner(request), problemId, version, caseId, slots, revision);
         return ResponseEntity.status(revision == 0 ? 201 : 200).body(new DraftResponse(draft));
     }

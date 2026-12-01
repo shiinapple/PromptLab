@@ -1,0 +1,7 @@
+{
+  "title": "Self-check List: Review a Weekly Report",
+  "description": "Edit the System Prompt so the model checks the weekly draft below and adds 4 self-check items at the end, each marked \"通过\" or \"未通过\". Grading only checks that the items 负责人 (owner) and 日期 (date) are mentioned. Check yourself whether the verdicts match the content.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

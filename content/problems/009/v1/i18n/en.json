@@ -1,0 +1,7 @@
+{
+  "title": "Turn a Task into JSON",
+  "description": "Edit the System Prompt so the model turns the sentence below into one JSON object with the fields owner, task, due and priority. Output only the JSON, with no code block and no explanation. Grading checks that all four fields exist and are not empty.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

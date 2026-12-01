@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
+import cn.shiinapple.promptpractice.judge.JudgeService;
 import cn.shiinapple.promptpractice.judge.Rules;
 import org.springframework.core.io.ResourceLoader;
 
@@ -127,17 +128,25 @@ public class ProblemPackages {
                 "zh-CN", read(base + "i18n/zh-CN.json", files),
                 "en", read(base + "i18n/en.json", files));
         Set<String> requiredVariables = validateTemplates(base, problem, translations);
-        JsonNode schema = read(base + "schema.json", files);
         JsonNode output = problem.path("output");
+        JsonNode legacyMode = problem.path("outputMode");
+        require(output.isMissingNode() || !problem.has("outputMode"), base + "problem.json has two output modes");
         require(output.isMissingNode() || output.isObject() && output.size() == 1
                         && OUTPUT_MODES.contains(output.path("mode").stringValue("")),
                 base + "problem.json has an invalid output mode");
-        boolean text = "text".equals(output.path("mode").stringValue("json"));
-        require(SCHEMA_DRAFT.equals(schema.path("$schema").stringValue(null))
-                        && (text ? "string" : "object").equals(schema.path("type").stringValue(null)),
-                base + (text ? "schema.json requires a 2020-12 string schema for text output"
-                        : "schema.json requires a 2020-12 object schema"));
-        validateSchema(schema, base + "schema.json", true);
+        require(!problem.has("outputMode") || legacyMode.isString() && OUTPUT_MODES.contains(legacyMode.stringValue()),
+                base + "problem.json has an invalid output mode");
+        boolean text = "text".equals(JudgeService.OutputMode.modeName(problem));
+        // Text packs may leave out schema.json (the original lesson packs did); then there is no schema at all.
+        JsonNode schema = null;
+        if (!text || hasFile("schema.json", base)) {
+            schema = read(base + "schema.json", files);
+            require(SCHEMA_DRAFT.equals(schema.path("$schema").stringValue(null))
+                            && (text ? "string" : "object").equals(schema.path("type").stringValue(null)),
+                    base + (text ? "schema.json requires a 2020-12 string schema for text output"
+                            : "schema.json requires a 2020-12 object schema"));
+            validateSchema(schema, base + "schema.json", true);
+        }
 
         JsonNode caseIds = problem.path("caseIds");
         require(caseIds.isArray() && !caseIds.isEmpty(), base + "Expected at least one public case");
@@ -154,7 +163,7 @@ public class ProblemPackages {
                     path + " Invalid public case ID or input locale");
             validateCaseVariables(path, definition.path("variables"), requiredVariables);
             JsonNode fixtures = read(base + "fixtures/" + caseId + ".json", files);
-            validateExpectations(path + " ", definition.path("assertions"), fixtures);
+            validateExpectations(path + " ", definition.path("assertions"), fixtures, text);
             validateReferences(path + " ", definition.path("references"), text);
             cases.add(new ProblemCase(caseId, definition, fixtures));
         }
@@ -278,11 +287,12 @@ public class ProblemPackages {
         }
     }
 
-    private static void validateExpectations(String base, JsonNode assertions, JsonNode fixtures) {
+    private static void validateExpectations(String base, JsonNode assertions, JsonNode fixtures, boolean text) {
         require(assertions.isArray(), base + "Missing case assertions");
         Set<String> assertionIds = new HashSet<>();
         for (JsonNode assertion : assertions) {
-            require(nonBlank(assertion.path("id")) && assertionIds.add(assertion.path("id").stringValue()),
+            require(nonBlank(assertion.path("id")) && assertionIds.add(assertion.path("id").stringValue())
+                            && (!text || !Set.of("json", "schema").contains(assertion.path("id").stringValue())),
                     base + "Invalid case assertion ID or operation");
             validateAssertion(base + "assertion " + assertion.path("id").stringValue() + ": ", assertion);
             JsonNode label = assertion.path("label");
@@ -325,9 +335,14 @@ public class ProblemPackages {
             case "equals" -> !expected.isMissingNode();
             case "oneOf", "setEquals" -> expected.isArray() && !expected.isEmpty()
                     && (!"setEquals".equals(op) || !rule.has("key") || pointerField(rule, "key"));
-            case "contains", "notContains" -> expected.isString() && !expected.stringValue().isEmpty()
+            case "contains", "notContains" -> rule.has("words") ? "notContains".equals(op) && wordList(rule)
+                    : expected.isString() && !expected.stringValue().isEmpty()
                     || expected.isArray() && !expected.isEmpty()
                     && expected.valueStream().allMatch(item -> item.isString() && !item.stringValue().isEmpty());
+            case "containsAll", "containsInOrder", "linePrefixesInOrder" -> wordList(rule);
+            case "sentenceCount" -> rule.path("equals").isIntegralNumber() && rule.path("equals").intValue() >= 0;
+            case "maxChars" -> rule.path("max").isIntegralNumber() && rule.path("max").intValue() >= 0;
+            case "uniqueLines" -> true;
             case "matches" -> validPattern(rule.path("pattern"));
             case "length" -> Rules.LENGTH_UNITS.contains(rule.path("unit").stringValue("chars"))
                     && (rule.has("min") || rule.has("max")) && bounds(rule, "min", "max");
@@ -365,6 +380,17 @@ public class ProblemPackages {
                 }
             }
         }
+    }
+
+    private static boolean wordList(JsonNode rule) {
+        JsonNode words = rule.path("words");
+        return words.isArray() && !words.isEmpty()
+                && words.valueStream().allMatch(item -> item.isString() && !item.stringValue().isEmpty())
+                && (!rule.has("caseInsensitive") || rule.path("caseInsensitive").isBoolean());
+    }
+
+    private boolean hasFile(String path, String base) {
+        return resources.getResource(root + base + path).exists();
     }
 
     private static boolean pointerField(JsonNode rule, String field) {

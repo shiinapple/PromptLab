@@ -1,42 +1,24 @@
 [
   {
-    "id": "ok",
-    "rawOutput": "{\"orderId\": \"A-20261128-0042\", \"amount\": 128.5, \"currency\": \"CNY\", \"date\": \"2026-11-28\"}",
-    "verdict": "PASSED",
-    "failedCheckIds": [],
-    "score": 100
-  },
-  {
-    "id": "amount-as-decimal",
-    "rawOutput": "{\"orderId\": \"A-20261128-0042\", \"amount\": 128.50, \"currency\": \"CNY\", \"date\": \"2026-11-28\"}",
+    "id": "distinct",
+    "rawOutput": "周五前发菜单照片\n下周一前整理菜单表\n咖啡豆改到周二下单",
     "verdict": "PASSED",
     "failedCheckIds": []
   },
   {
-    "id": "wrong-order",
-    "rawOutput": "{\"orderId\": \"A-20261003-0007\", \"amount\": 128.5, \"currency\": \"CNY\", \"date\": \"2026-11-28\"}",
+    "id": "duplicate",
+    "rawOutput": "周五前发菜单照片\n周五前发菜单照片\n咖啡豆改到周二下单",
     "verdict": "WRONG_ANSWER",
     "failedCheckIds": [
-      "order-id"
-    ],
-    "score": 60
+      "unique-lines"
+    ]
   },
   {
-    "id": "amount-string",
-    "rawOutput": "{\"orderId\": \"A-20261128-0042\", \"amount\": \"128.5\", \"currency\": \"CNY\", \"date\": \"2026-11-28\"}",
-    "verdict": "FORMAT_ERROR",
-    "failedCheckIds": []
-  },
-  {
-    "id": "bad-date",
-    "rawOutput": "{\"orderId\": \"A-20261128-0042\", \"amount\": 128.5, \"currency\": \"CNY\", \"date\": \"11/28\"}",
-    "verdict": "FORMAT_ERROR",
-    "failedCheckIds": []
-  },
-  {
-    "id": "fenced",
-    "rawOutput": "```json\n{\"orderId\": \"A-20261128-0042\", \"amount\": 128.5, \"currency\": \"CNY\", \"date\": \"2026-11-28\"}\n```",
-    "verdict": "FORMAT_ERROR",
-    "failedCheckIds": []
+    "id": "empty",
+    "rawOutput": "",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "unique-lines"
+    ]
   }
 ]

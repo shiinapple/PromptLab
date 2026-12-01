@@ -98,12 +98,15 @@ public class JudgeService {
     }
 
     private static Result afterParse(JsonNode value, JsonNode schema, JsonNode assertions, List<Check> checks) {
-        var violation = validate(value, schema, "");
-        if (violation != null) {
-            checks.add(violation);
-            return new Result("FORMAT_ERROR", List.copyOf(checks), 0, List.of(), value);
+        // Text packs without schema.json have nothing to validate.
+        if (schema != null) {
+            var violation = validate(value, schema, "");
+            if (violation != null) {
+                checks.add(violation);
+                return new Result("FORMAT_ERROR", List.copyOf(checks), 0, List.of(), value);
+            }
+            checks.add(Check.pass("schema", ""));
         }
-        checks.add(Check.pass("schema", ""));
 
         BigDecimal total = BigDecimal.ZERO;
         BigDecimal passed = BigDecimal.ZERO;
@@ -227,8 +230,14 @@ public class JudgeService {
     public enum OutputMode {
         JSON, JSON_LENIENT, TEXT;
 
+        /** The declared mode: {@code outputMode} (original lesson packs) or {@code output.mode}; JSON when absent. */
+        public static String modeName(JsonNode problem) {
+            return problem.has("outputMode") ? problem.path("outputMode").stringValue("")
+                    : problem.path("output").path("mode").stringValue("json");
+        }
+
         public static OutputMode of(JsonNode problem) {
-            return switch (problem.path("output").path("mode").stringValue("json")) {
+            return switch (modeName(problem)) {
                 case "json" -> JSON;
                 case "json-lenient" -> JSON_LENIENT;
                 case "text" -> TEXT;

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "ok",
+    "rawOutput": "1. 王敏：周四前整理新品方案。\n2. 李强：周五前确认咖啡豆采购。",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "missing-owner",
+    "rawOutput": "1. 王敏：整理新品方案。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "owners-kept"
+    ]
+  }
+]

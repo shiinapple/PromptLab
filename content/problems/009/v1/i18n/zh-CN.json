@@ -1,0 +1,7 @@
+{
+  "title": "整理成待办 JSON",
+  "description": "编辑 System Prompt，让模型把下面的一句话整理成一个 JSON 对象，字段为 owner（负责人）、task（事项）、due（截止）、priority（优先级）。输出必须是纯 JSON，不加代码块，不加解释。判题只检查四个字段是否都存在且非空。",
+  "defaultSlots": {
+    "system": "你是一个助手。"
+  }
+}

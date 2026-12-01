@@ -54,19 +54,18 @@ class ProblemImporterTest {
             assertThat(actual.translations()).isEqualTo(expected.translations());
             assertThat(actual.cases()).isEqualTo(expected.cases());
         }
+        // The database lists exactly the packages in releases.json, in problem order.
         assertThat(catalog.loadPublished()).extracting(ProblemPackages.ProblemPack::problemId,
-                ProblemPackages.ProblemPack::version).containsExactly(
-                org.assertj.core.groups.Tuple.tuple("001", 1), org.assertj.core.groups.Tuple.tuple("002", 2),
-                org.assertj.core.groups.Tuple.tuple("004", 1), org.assertj.core.groups.Tuple.tuple("005", 1),
-                org.assertj.core.groups.Tuple.tuple("006", 1), org.assertj.core.groups.Tuple.tuple("007", 1),
-                org.assertj.core.groups.Tuple.tuple("008", 1));
+                ProblemPackages.ProblemPack::version).containsExactlyElementsOf(bundled.releases().entrySet().stream()
+                .map(entry -> org.assertj.core.groups.Tuple.tuple(entry.getKey(), entry.getValue())).toList());
     }
 
     @Test
     void reimportingTheSameContentIsANoOp() {
         var result = context.getBean(ProblemImporter.class).importDirectory(CONTENT);
         assertThat(result.added()).isZero();
-        assertThat(result.versions()).isEqualTo(8);
+        assertThat(result.versions()).isEqualTo(
+                new ProblemPackages(new DefaultResourceLoader()).loadReleasedVersions().size());
     }
 
     @Test

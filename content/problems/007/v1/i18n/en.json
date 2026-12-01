@@ -1,7 +1,7 @@
 {
-  "title": "Order Details Extraction",
-  "description": "A customer email may mention more than one order. Write a System Prompt that extracts only the order with the problem and returns strict JSON: orderId (string), amount (number, no currency sign), currency (three-letter uppercase ISO code such as CNY or USD) and date (YYYY-MM-DD). No code fences or explanation. After grading you can compare field by field with the expected answer.",
+  "title": "Steps in One Pass: A De-duplicated To-do List",
+  "description": "Edit the System Prompt so the model lists the to-dos in the chat log below and removes duplicates within the same response. One item per line; no line may repeat. Grading checks that non-empty lines are unique and that at least one exists.",
   "defaultSlots": {
-    "system": "Extract the order details from the customer email."
+    "system": "You are a helpful assistant."
   }
 }

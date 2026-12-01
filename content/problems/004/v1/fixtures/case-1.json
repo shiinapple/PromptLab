@@ -1,30 +1,33 @@
 [
   {
-    "id": "exact",
-    "rawOutput": "red",
+    "id": "one-short-sentence",
+    "rawOutput": "周会确定了新品提速、咖啡豆周二下单和会员活动延期三件事。",
     "verdict": "PASSED",
     "failedCheckIds": []
   },
   {
-    "id": "capitalized",
-    "rawOutput": "Red",
+    "id": "two-sentences",
+    "rawOutput": "周会确定了三件事。会员活动延长到月底。",
     "verdict": "WRONG_ANSWER",
     "failedCheckIds": [
-      "exact"
+      "one-sentence"
     ]
   },
   {
-    "id": "sentence",
-    "rawOutput": "The color is red.",
+    "id": "too-long",
+    "rawOutput": "周会讨论了新品出品速度、咖啡豆采购安排、会员活动延期、夜班排班空缺以及停车位和装修噪音等很多问题，最终大家决定各自跟进。",
     "verdict": "WRONG_ANSWER",
     "failedCheckIds": [
-      "exact"
+      "max-40-chars"
     ]
   },
   {
-    "id": "trailing-newline",
-    "rawOutput": "red\n",
-    "verdict": "PASSED",
-    "failedCheckIds": []
+    "id": "two-sentences-and-too-long",
+    "rawOutput": "周会讨论了很多问题，内容非常丰富详细，包括新品出品速度、咖啡豆采购安排、会员活动延期与夜班排班空缺等事项。另外大家还讨论了停车位与装修噪音。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "one-sentence",
+      "max-40-chars"
+    ]
   }
 ]

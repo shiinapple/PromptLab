@@ -1,0 +1,24 @@
+[
+  {
+    "id": "ok",
+    "rawOutput": "<reasoning>规则 1 适用，订单已开始制作，不支持退款。</reasoning>\n<answer>拒绝</answer>",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "no-closing-answer",
+    "rawOutput": "<reasoning>规则 1 适用。</reasoning>\n<answer>拒绝",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "tags-in-order"
+    ]
+  },
+  {
+    "id": "reversed",
+    "rawOutput": "<answer>拒绝</answer>\n<reasoning>规则 1 适用。</reasoning>",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "tags-in-order"
+    ]
+  }
+]

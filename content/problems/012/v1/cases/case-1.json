@@ -1,0 +1,17 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "todoText": "1. 王敏：周四前整理新品方案，并和店长讨论价格、促销、包装三件事。\n2. 李强：周五前确认咖啡豆采购。"
+  },
+  "assertions": [
+    {
+      "id": "owners-kept",
+      "op": "containsAll",
+      "words": [
+        "王敏",
+        "李强"
+      ]
+    }
+  ]
+}

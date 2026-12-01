@@ -1,0 +1,22 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "refundRule": "订单已开始制作，不支持退款。"
+  },
+  "assertions": [
+    {
+      "id": "two-versions",
+      "op": "linePrefixesInOrder",
+      "words": [
+        "店员版：",
+        "顾客版："
+      ]
+    },
+    {
+      "id": "length-limit",
+      "op": "maxChars",
+      "max": 200
+    }
+  ]
+}
