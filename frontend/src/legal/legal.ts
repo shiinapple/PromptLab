@@ -44,7 +44,7 @@ export const LEGAL_DOCUMENTS: Record<LegalKind, LegalDocument> = {
         heading: ['保留与删除', 'Retention and deletion'],
         paragraphs: [
           ['未归档的已完成运行保留 30 天后自动清理；归档的运行和草稿保留到你删除为止。', 'Finished runs that are not archived are deleted after 30 days. Archived runs and drafts stay until you remove them.'],
-          ['你可以在偏好设置中删除账号，账号及全部关联数据会立即删除。每日备份最多保留 7 天，期满后被删除的数据不再存在于任何备份中。', 'You can delete your account in Preferences; the account and all related data are removed immediately. Daily backups are kept for at most 7 days, after which deleted data no longer exists in any backup.'],
+          ['你可以在偏好设置中删除账号，账号及全部关联数据会立即删除。服务器每天备份一次，只保留最近 7 份，较旧的会被新备份顶替删除；部署等运维操作前的临时备份最迟在 14 天内清除。因此删除后的数据最多在备份里再保留约两周。', 'You can delete your account in Preferences; the account and all related data are removed immediately. The server is backed up daily and only the latest 7 backups are kept, older ones being replaced by new ones; temporary backups taken before maintenance are removed within 14 days. Deleted data may therefore remain in backups for up to about two weeks.'],
         ],
       },
       {
