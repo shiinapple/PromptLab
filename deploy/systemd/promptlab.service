@@ -1,0 +1,35 @@
+[Unit]
+Description=PromptLab API (Spring Boot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=promptlab
+Group=promptlab
+EnvironmentFile=/etc/promptlab/runtime.env
+# Unbraced $JAVA_OPTS is split on whitespace; set it in runtime.env (default heap fits a 2 GiB host).
+Environment=JAVA_OPTS=-Xms128m -Xmx512m -XX:+ExitOnOutOfMemoryError
+ExecStart=/usr/bin/java $JAVA_OPTS -jar ${PROMPTLAB_JAR}
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0077
+
+# Hardening: the app only writes its database directory and the JDK temp dir.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/opt/promptlab/data
+MemoryMax=900M
+
+[Install]
+WantedBy=multi-user.target
