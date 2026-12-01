@@ -248,7 +248,7 @@ function startHorizontal(event: PointerEvent) {
           </button>
           <button v-if="admin" id="admin-toggle" type="button" class="top-btn" :disabled="busy" :aria-expanded="adminOpen" aria-controls="admin-panel"
             @click="adminOpen = !adminOpen">{{ t('题库管理', 'Problem admin') }}</button>
-          <span class="account-mail">{{ profile.email }}</span>
+          <span class="account-mail">{{ profile.displayName || profile.email }}</span>
           <button type="button" class="top-btn" :disabled="busy" @click="signOut">{{ t('退出', 'Sign out') }}</button>
         </template>
         <button id="settings-toggle" type="button" class="top-btn model-btn" :class="{ on: ready(), accent: !ready() }" :disabled="busy"
@@ -420,7 +420,7 @@ function startHorizontal(event: PointerEvent) {
     </Dialog>
     <Dialog v-if="accountMode && prefsOpen && profile" :closable="false" @close="prefsOpen = false">
       <div id="settings-panel">
-        <SettingsPanel @saved="onPrefsSaved" @close="prefsOpen = false" @deleted="onAccountDeleted" />
+        <SettingsPanel :profile="profile" @profile="profile = $event" @saved="onPrefsSaved" @close="prefsOpen = false" @deleted="onAccountDeleted" />
       </div>
     </Dialog>
   </div>

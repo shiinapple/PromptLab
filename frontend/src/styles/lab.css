@@ -321,3 +321,7 @@ pre { max-width: 100%; overflow-x: auto; }
 .modal .legal { max-width: none; }
 .modal .legal h1 { font-size: 22px; margin: 0 0 6px; padding-right: 32px; }
 .modal .legal h2 { font-size: 16px; margin: 20px 0 6px; padding-left: 10px; border-left: 3px solid var(--accent); }
+
+/* 账号设置：三个小表单竖排，彼此留出间距 */
+.account-settings form { margin: 0 0 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line, #333); }
+.account-settings h3 { margin: 0 0 10px; }

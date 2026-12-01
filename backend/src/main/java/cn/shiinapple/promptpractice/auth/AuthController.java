@@ -10,6 +10,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -123,6 +124,44 @@ class AuthController {
     @GetMapping("/api/me")
     Accounts.Profile me(HttpServletRequest request) {
         return Sessions.profile(request);
+    }
+
+    // ---- 账号设置：昵称、密码、邮箱。改密码和邮箱都要再输一次当前密码，并复用登录的限频 ----
+
+    /** 修改昵称；空字符串表示清除。 */
+    @PatchMapping(path = "/api/me", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Accounts.Profile updateProfile(HttpServletRequest request) throws IOException {
+        var body = readFields(request, "displayName");
+        String id = Sessions.owner(request);
+        accounts.updateDisplayName(id, ApiInput.string(body.path("displayName"), 1024));
+        return accounts.active(id).orElseThrow(() -> new PracticeError(401, "AUTH_REQUIRED"));
+    }
+
+    /** 修改密码：校验当前密码，成功后其他设备上的会话全部退出。 */
+    @PostMapping(path = "/api/me/password", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<Void> changePassword(HttpServletRequest request) throws IOException {
+        var body = readFields(request, "currentPassword", "newPassword");
+        String id = confirmPassword(request, ApiInput.string(body.path("currentPassword"), 1024));
+        accounts.changePassword(id, ApiInput.string(body.path("newPassword"), 1024));
+        sessions.revokeOthers(id, request.getSession(false));
+        return noContent();
+    }
+
+    /** 修改邮箱：校验当前密码；新邮箱先标为未验证，邮件功能开启时同时发验证邮件。 */
+    @PostMapping(path = "/api/me/email", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Accounts.Profile changeEmail(HttpServletRequest request) throws IOException {
+        var body = readFields(request, "email", "password");
+        String id = confirmPassword(request, ApiInput.string(body.path("password"), 1024));
+        accounts.changeEmail(id, ApiInput.string(body.path("email"), 1024));
+        if (mail.enabled()) mail.sendVerification(id);
+        return accounts.active(id).orElseThrow(() -> new PracticeError(401, "AUTH_REQUIRED"));
+    }
+
+    /** 敏感操作前再验证一次当前密码；错误的密码按登录失败计数，返回 401 INVALID_CREDENTIALS。 */
+    private String confirmPassword(HttpServletRequest request, String password) {
+        String id = limits.authenticate(accounts, request.getRemoteAddr(), Sessions.email(request), password);
+        if (!id.equals(Sessions.owner(request))) throw new PracticeError(401, "INVALID_CREDENTIALS");
+        return id;
     }
     /** 读取 JSON 正文并拒绝未列出的字段。 */
     private static JsonNode readFields(HttpServletRequest request, String... allowed) throws IOException {

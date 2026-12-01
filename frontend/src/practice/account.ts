@@ -2,7 +2,7 @@
 import { getJson as getJsonPublic, post, refreshCsrf, send, useLocalCsrf } from './api'
 import type { Locale } from '../i18n/locale'
 
-export type Profile = { userId: string; email: string; emailVerified: boolean }
+export type Profile = { userId: string; email: string; emailVerified: boolean; displayName?: string | null }
 export type DraftSlots = Record<string, string>
 export type Draft = {
   problemId: string
@@ -40,6 +40,12 @@ export async function detectAccountMode(): Promise<boolean> {
 }
 
 export const me = () => getJsonPublic<Profile>('/api/me')
+
+/** 账号资料：昵称留空表示清除；改密码会让其他设备下线；改邮箱需要当前密码，并重置验证状态。 */
+export const updateDisplayName = (displayName: string) => send<Profile>('PATCH', '/api/me', { displayName })
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  post<void>('/api/me/password', { currentPassword, newPassword })
+export const changeEmail = (email: string, password: string) => post<Profile>('/api/me/email', { email, password })
 
 export type Settings = { locale: Locale; editorPrefs: Record<string, unknown>; updatedAt: string | null }
 export const readSettings = () => getJsonPublic<Settings>('/api/settings')

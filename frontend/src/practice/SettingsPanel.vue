@@ -6,8 +6,12 @@ import { readSettings, saveSettings } from './settingsApi'
 import { t } from '../model/copy'
 import { setLocale } from '../i18n/locale'
 import AccountDeletion from './AccountDeletion.vue'
+import AccountSettings from '../account/AccountSettings.vue'
+import type { Profile } from './account'
 
-const emit = defineEmits<{ saved: [settings: Settings]; close: []; deleted: [] }>()
+defineProps<{ profile: Profile }>()
+
+const emit = defineEmits<{ saved: [settings: Settings]; close: []; deleted: []; profile: [profile: Profile] }>()
 
 const locale = ref<Locale>('zh-CN')
 const fontSize = ref<number>(DEFAULT_PREFS.fontSize)
@@ -77,6 +81,7 @@ async function save() {
       <h2 id="settings-heading">{{ t('偏好设置', 'Preferences') }}</h2>
       <button type="button" @click="$emit('close')">{{ t('关闭', 'Close') }}</button>
     </div>
+    <AccountSettings :profile="profile" @profile="emit('profile', $event)" />
     <p v-if="loading" role="status">{{ t('正在读取偏好…', 'Loading preferences…') }}</p>
     <form v-else @submit.prevent="save">
       <label class="field">

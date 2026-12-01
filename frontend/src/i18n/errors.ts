@@ -15,6 +15,7 @@ export const apiErrorText: Record<string, Text> = {
   EMAIL_ALREADY_EXISTS: { 'zh-CN': '该邮箱已注册，请直接登录或换一个邮箱。', en: 'This email is already registered. Sign in or use another email.' },
   INVALID_CREDENTIALS: { 'zh-CN': '邮箱或密码不正确，或账号不可用。', en: 'Incorrect email or password, or the account is unavailable.' },
   TOKEN_INVALID: { 'zh-CN': '链接无效、已使用或已过期，请重新获取。', en: 'This link is invalid, already used, or expired. Request a new one.' },
+  INVALID_PROFILE: { 'zh-CN': '资料不合法：昵称最多 40 个字符，邮箱需有效，新密码需为 12 到 256 个字符。', en: 'Invalid profile: nickname up to 40 characters, a valid email, and a new password of 12 to 256 characters.' },
   INVALID_PASSWORD: { 'zh-CN': '密码需为 12 到 256 个字符。', en: 'The password must be 12 to 256 characters.' },
   MAIL_DISABLED: { 'zh-CN': '本站暂未开启邮件功能。', en: 'Email is not enabled on this site.' },
   CSRF_INVALID: { 'zh-CN': '本地会话已更新，请重试。', en: 'The session was updated. Try again.' },
