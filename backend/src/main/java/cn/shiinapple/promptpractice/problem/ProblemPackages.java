@@ -267,6 +267,11 @@ public class ProblemPackages {
             require(nonBlank(assertion.path("id")) && assertionIds.add(assertion.path("id").stringValue())
                             && ASSERTIONS.contains(assertion.path("op").stringValue("")),
                     base + "Invalid case assertion ID or operation");
+            JsonNode label = assertion.path("label");
+            require(label.isMissingNode() || label.isObject()
+                            && new HashSet<>(label.propertyNames()).equals(LOCALES)
+                            && LOCALES.stream().allMatch(locale -> nonBlank(label.path(locale))),
+                    base + "Assertion label needs non-blank zh-CN and en text");
         }
         require(fixtures.isArray() && !fixtures.isEmpty(), base + "Missing fixtures");
         Set<String> fixtureIds = new HashSet<>();

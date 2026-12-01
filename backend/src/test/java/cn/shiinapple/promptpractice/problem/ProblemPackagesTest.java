@@ -142,6 +142,38 @@ class ProblemPackagesTest {
         assertThat(pack.schema().at("/properties/in_character").isObject()).isTrue();
     }
 
+    private static String caseWithCountLabel(String label) {
+        return """
+                {"caseId":"case-1","inputLocale":"zh-CN","variables":{"requirement":"input"},"assertions":[
+                  {"id":"case-count","op":"arraySize","path":"/cases","expected":6%s},
+                  {"id":"unique-lengths","op":"uniqueBy","path":"/cases","key":"/length"},
+                  {"id":"boundary-mapping","op":"mapEquals","path":"/cases","key":"/length","value":"/expectedValid",
+                   "expected":{"5":false,"6":true,"7":true,"11":true,"12":true,"13":false}}]}
+                """.formatted(label);
+    }
+
+    @Test
+    void usesAnAssertionLabelForEachLocale() {
+        var pack = withReplacement("cases/case-1.json",
+                caseWithCountLabel(",\"label\":{\"zh-CN\":\"用例数量\",\"en\":\"Case count\"}")).loadVersion("002", 1);
+        var assertion = pack.cases().getFirst().assertions().path(0);
+        assertThat(CheckLabels.label(assertion, "zh-CN")).isEqualTo("用例数量");
+        assertThat(CheckLabels.label(assertion, "en")).isEqualTo("Case count");
+        assertThat(CheckLabels.label(pack.cases().getFirst().assertions().path(1), "zh-CN"))
+                .isEqualTo("/cases 中 /length 不重复");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {",\"label\":\"用例数量\"", ",\"label\":{\"zh-CN\":\"用例数量\"}",
+            ",\"label\":{\"zh-CN\":\" \",\"en\":\"Case count\"}",
+            ",\"label\":{\"zh-CN\":\"用例数量\",\"en\":\"Case count\",\"fr\":\"x\"}"})
+    void rejectsIncompleteAssertionLabels(String label) {
+        var catalog = withReplacement("cases/case-1.json", caseWithCountLabel(label));
+
+        assertThatThrownBy(() -> catalog.loadVersion("002", 1)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Assertion label");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", ",\"assertions\":null", ",\"assertions\":{}"})
     void requiresAnExplicitAssertionsArray(String assertions) {

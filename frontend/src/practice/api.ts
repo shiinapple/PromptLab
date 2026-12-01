@@ -18,7 +18,17 @@ export type Problem = MessagePlan & {
   title: string
   description: string
   defaultSlots: Record<string, string>
-  cases: { caseId: string; inputLocale: string; grading: Grading; variables: Record<string, string> }[]
+  cases: ProblemCase[]
+}
+
+/** 每条业务检查的显示名称由题库下发，前端不认识具体题目。 */
+export type CheckName = { id: string; label: string }
+export type ProblemCase = {
+  caseId: string
+  inputLocale: string
+  grading: Grading
+  variables: Record<string, string>
+  checks?: CheckName[]
 }
 
 export type Check = { id: string; path: string; status: 'PASS' | 'FAIL'; code: string; expected: unknown; actual: unknown }

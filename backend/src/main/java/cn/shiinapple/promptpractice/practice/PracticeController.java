@@ -5,6 +5,9 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -27,6 +30,7 @@ import cn.shiinapple.promptpractice.judge.JudgeService;
 import org.springframework.core.env.Environment;
 
 import static cn.shiinapple.promptpractice.practice.ApiInput.*;
+import cn.shiinapple.promptpractice.problem.CheckLabels;
 import cn.shiinapple.promptpractice.problem.ProblemCatalog;
 
 @RestController
@@ -83,7 +87,19 @@ public class PracticeController {
                 "cases", pack.cases().stream().map(item -> Map.of(
                         "caseId", item.caseId(), "inputLocale", item.definition().path("inputLocale"),
                         "variables", item.variables(),
-                        "grading", item.assertions().isEmpty() ? "STRUCTURE_ONLY" : "RULES")).toList()));
+                        "grading", item.assertions().isEmpty() ? "STRUCTURE_ONLY" : "RULES",
+                        "checks", checkLabels(item.assertions(), locale))).toList()));
+    }
+
+    private static List<Map<String, String>> checkLabels(JsonNode assertions, String locale) {
+        var labels = new ArrayList<Map<String, String>>();
+        for (JsonNode assertion : assertions) {
+            var label = new LinkedHashMap<String, String>();
+            label.put("id", assertion.path("id").stringValue());
+            label.put("label", CheckLabels.label(assertion, locale));
+            labels.add(label);
+        }
+        return labels;
     }
 
     @PostMapping(path = "/api/runs", consumes = MediaType.APPLICATION_JSON_VALUE)

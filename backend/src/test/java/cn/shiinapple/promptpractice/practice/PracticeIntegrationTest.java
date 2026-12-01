@@ -79,7 +79,12 @@ class PracticeIntegrationTest {
         assertThat(english.path("title").stringValue()).isEqualTo("Requirements to Test Cases");
         assertThat(chinese.path("locale").stringValue()).isEqualTo("zh-CN");
         assertThat(english.at("/cases/0/variables")).isEqualTo(chinese.at("/cases/0/variables"));
-        assertThat(english.toString()).doesNotContain("assertions", "boundary-mapping", "schema");
+        assertThat(english.toString()).doesNotContain("assertions", "mapEquals", "expectedValid\":", "schema");
+        assertThat(english.at("/cases/0/checks").toString()).isEqualTo("""
+                [{"id":"case-count","label":"Item count of /cases"},\
+                {"id":"unique-lengths","label":"Unique /length in /cases"},\
+                {"id":"boundary-mapping","label":"/expectedValid by /length"}]""".replace("\n", ""));
+        assertThat(chinese.at("/cases/0/checks/2/label").stringValue()).isEqualTo("按 /length 核对 /expectedValid");
         assertThat(get("/api/problems").body().at("/items/1/problemId").stringValue()).isEqualTo("002");
         assertThat(get("/api/problems").body()).isEqualTo(get("/api/problems?locale=zh-CN").body());
         String key = UUID.randomUUID().toString();
@@ -143,6 +148,7 @@ class PracticeIntegrationTest {
         assertThat(items.get(0).path("title").stringValue()).isEqualTo("The Night Watcher of Moon Harbor");
         assertThat(items.get(0).path("difficulty").stringValue()).isEqualTo("beginner");
         assertThat(get("/api/problems/001").body().at("/cases/0/grading").stringValue()).isEqualTo("STRUCTURE_ONLY");
+        assertThat(get("/api/problems/001").body().at("/cases/0/checks").isEmpty()).isTrue();
         assertThat(get("/api/problems/002").body().at("/cases/0/grading").stringValue()).isEqualTo("RULES");
         for (String unknown : new String[]{"009", "invalid"}) {
             var missing = get("/api/problems/" + unknown);
@@ -198,7 +204,7 @@ class PracticeIntegrationTest {
         assertThat(published.path("version").intValue()).isEqualTo(2);
         assertThat(published.path("cases")).extracting(item -> item.path("caseId").stringValue())
                 .containsExactly("case-1", "case-2");
-        assertThat(published.toString()).doesNotContain("assertions", "fixtures", "boundary-mapping");
+        assertThat(published.toString()).doesNotContain("assertions", "fixtures", "mapEquals", "rawOutput");
         var historical = get("/api/problems/002?version=1").body();
         assertThat(historical.path("version").intValue()).isEqualTo(1);
         assertThat(historical.path("publishedVersion").intValue()).isEqualTo(2);

@@ -1,5 +1,5 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ApiError, errorMessage, authListeners, createRun, readProblem, readProblems, readRun, type Grading, type Problem, type ProblemSummary, type Run, type RunMode } from './api'
+import { ApiError, errorMessage, authListeners, createRun, readProblem, readProblems, readRun, type ProblemCase, type Problem, type ProblemSummary, type Run, type RunMode } from './api'
 import { detectAccountMode, logout as endSession, me, readDraft, readSettings, saveLocale, writeDraft, type Profile } from './account'
 import { makeRequest } from './d0'
 import { assembleMessages } from './messages'
@@ -21,7 +21,9 @@ export function usePractice() {
   const feedback = useFeedback()
   const problems = ref<ProblemSummary[]>([])
   const problem = ref<Problem>()
-  const runGrading = ref<Grading>()
+  const runCase = ref<ProblemCase>()
+  const runGrading = computed(() => runCase.value?.grading)
+  const runCheckNames = computed(() => runCase.value?.checks ?? [])
   // local-practice 模式的草稿只保存在内存中；账号模式使用服务端草稿。
   const drafts = new Map<string, string>()
   const run = ref<Run>()
@@ -220,7 +222,7 @@ export function usePractice() {
       await displayProblem(data, restored?.caseId)
       if (restored) {
         run.value = restored
-        runGrading.value = data.cases.find(item => item.caseId === restored.caseId)?.grading
+        runCase.value = data.cases.find(item => item.caseId === restored.caseId)
         mode.value = restored.mode
       }
     } catch (err) {
@@ -240,7 +242,7 @@ export function usePractice() {
       const data = await readProblem(restored.problemId, getLocale(), restored.version)
       await displayProblem(data, restored.caseId)
       run.value = restored
-      runGrading.value = data.cases.find(item => item.caseId === restored.caseId)?.grading
+      runCase.value = data.cases.find(item => item.caseId === restored.caseId)
       mode.value = restored.mode
       const url = new URL(location.href)
       url.searchParams.set('run', restored.runId)
@@ -283,7 +285,7 @@ export function usePractice() {
     const frozen = await createRun(selected, caseId, text, selectedMode, retry.key)
     retry = undefined
     run.value = frozen
-    runGrading.value = selected.cases.find(item => item.caseId === frozen.caseId)?.grading
+    runCase.value = selected.cases.find(item => item.caseId === frozen.caseId)
     snapshotDraft.value = text
     manual.reset()
     direct.reset()
@@ -437,7 +439,7 @@ export function usePractice() {
 
   return {
     model, feedback, direct, manual,
-    problems, problem, historical, publicCase, run, runGrading, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
+    problems, problem, historical, publicCase, run, runGrading, runCheckNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
     accountMode, profile, authRequired, conflict, draftSaving, historyRevision,
     load, selectProblem, selectCase, setMode, freeze, copyText, download,
     openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,

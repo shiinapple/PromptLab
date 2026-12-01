@@ -73,7 +73,7 @@ M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康�
 |---|---|---|
 | POST /api/runs | `slots` 的键由题目决定。不是对象返回 400 `INVALID_REQUEST`；键集合与题包不一致返回 422 `INVALID_SLOT`；单个值上限仍为 8 KiB。题号不在发布清单返回 404 | M3-02、M3-03 |
 | GET /api/problems | `items` 列出发布清单中的全部题目，按 `problemId` 升序；每项为 `problemId`、`version`、`title`、`category`、`difficulty` | M3-03 |
-| GET /api/problems/{problemId} | 发布清单中的题目都可读。`cases[]` 增加 `grading`：该用例 `assertions` 为空时是 `STRUCTURE_ONLY`，否则是 `RULES`。页面不接收断言内容 | M3-03 |
+| GET /api/problems/{problemId} | 发布清单中的题目都可读。`cases[]` 增加 `grading`：该用例 `assertions` 为空时是 `STRUCTURE_ONLY`，否则是 `RULES`。`cases[].checks` 为 `[{id, label}]`，给出每条业务检查在请求语言下的显示名称：断言可带 `label: {"zh-CN", "en"}`（两种语言都必须非空），缺省时由后端按断言操作生成。页面不接收断言规则与期望值 | M3-03 / P2 |
 | GET /api/problems/{problemId}?version=N | 新增可选参数。允许 1 到当前发布号之间实际存在的版本；高于发布号或不存在返回 404；不是正整数返回 400 `INVALID_REQUEST`。响应增加 `publishedVersion` | M3-04 |
 | GET /api/problems/{problemId} | `cases` 按 `caseIds` 顺序返回全部公开用例 | M3-05 |
 
@@ -81,7 +81,7 @@ M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康�
 
 - 地址里 `?problem=001` 选题，缺省取列表第一项。带 `?run=` 时以运行记录的题号和版本为准。
 - 恢复旧版本运行时，题面按该版本显示并标明“旧版本”。新建运行只能用当前版本，页面提供切回入口。
-- `STRUCTURE_ONLY` 且 `PASSED` 时显示“JSON 格式通过；人设表现未自动评价”。这句文案属于 001；以后出现别的结构题时再改成题目配置。
+- `STRUCTURE_ONLY` 且 `PASSED` 时显示“JSON 格式通过；内容未自动评价”。前端不含任何具体题目的文案或检查 ID。
 
 保持不变：幂等重试先按既有运行比对意图，再校验当前题包；判题按运行记录的题号、版本、`caseId` 和内容摘要加载规则；数据库结构沿用 V2。
 
