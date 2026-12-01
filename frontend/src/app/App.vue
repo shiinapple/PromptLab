@@ -200,8 +200,17 @@ function startHorizontal(event: PointerEvent) {
       </button>
     </header>
     <main class="auth-main">
-      <LoginForm class="auth-card" @signed-in="signedIn" />
+      <!-- 未登录也要能看到隐私政策和服务条款（注册前必读），并处理邮件里的验证/重置链接。 -->
+      <LegalPage v-if="legal" :kind="legal" class="auth-card" />
+      <template v-else>
+        <EmailLinks class="auth-card" @verified="onEmailVerified" @password-reset="accountDeleted" />
+        <LoginForm class="auth-card" @signed-in="signedIn" />
+      </template>
     </main>
+    <footer class="auth-legal legal-links">
+      <a href="#privacy">{{ t('隐私政策', 'Privacy') }}</a>
+      <a href="#terms">{{ t('服务条款', 'Terms') }}</a>
+    </footer>
   </div>
   <div v-else class="app">
     <header class="topbar">
