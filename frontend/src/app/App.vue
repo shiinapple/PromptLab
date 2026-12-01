@@ -24,7 +24,7 @@ const {
   feedback: { busy, error, notice, action },
   direct: { text: directText, stage, seconds, pending, save, stop, lastFailure },
   manual: { raw, confirmed, edit, importFile, grade },
-  problems, problem, historical, publicCase, run, runGrading, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
+  problems, problem, historical, publicCase, run, runGrading, runCheckNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
   load, selectProblem, selectCase, setMode, freeze, copyText, download,
   accountMode, profile, authRequired, conflict, draftSaving, historyRevision, openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
 } = usePractice()
@@ -179,7 +179,7 @@ function onPrefsSaved(saved: Settings) {
             </div>
             <pre id="graded-raw">{{ run.rawOutput }}</pre>
           </template>
-          <CheckList v-if="run.checks" :checks="run.checks" />
+          <CheckList v-if="run.checks" :checks="run.checks" :names="runCheckNames" />
         </section>
       </div>
     </div>

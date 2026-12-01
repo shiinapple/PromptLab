@@ -56,6 +56,19 @@ test('rule and status labels are bilingual and reactive', () => {
   setLocale('zh-CN', { persist: false })
 })
 
+test('business check names come from the problem data, not the frontend', () => {
+  const check = { id: 'case-count', path: '/cases', status: 'FAIL', code: 'ARRAY_SIZE', expected: 6, actual: 5 }
+  assert.equal(checkLabel(check, [{ id: 'case-count', label: 'Item count of /cases' }]), 'Item count of /cases')
+  assert.equal(checkLabel(check), 'case-count')
+  setLocale('zh-CN', { persist: false })
+  const mapping = { id: 'm', path: '/cases', status: 'FAIL', code: 'BOUNDARY_MAPPING',
+    expected: { boundaries: { 5: false, 13: false } },
+    actual: { boundaries: { 5: true, 13: null }, unexpectedCount: 1 } }
+  assert.equal(describeFailure(mapping), '5 应为 false，实际为 true。缺少 13。另有 1 个题目未要求的项。')
+  assert.equal(describeFailure({ ...check, code: 'DUPLICATE_KEY', expected: 6, actual: 5 }),
+    '有重复的键：6 项中只有 5 个不同的值。')
+})
+
 test('t() returns the text for the active locale only', () => {
   setLocale('zh-CN', { persist: false })
   assert.equal(t('中', 'EN'), '中')

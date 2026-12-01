@@ -1,4 +1,4 @@
-import type { Check, Grading, Run } from './api'
+import type { Check, CheckName, Grading, Run } from './api'
 import type { DirectStage } from './useDirectRun'
 import { t } from '../i18n/locale.ts'
 
@@ -33,7 +33,7 @@ export function statusSymbol(verdict: Run['verdict'] | undefined, failed: boolea
 
 export function runTitle(run: Run, stage: DirectStage | undefined, unsaved: boolean, grading?: Grading): string {
   if (run.verdict === 'PASSED' && grading === 'STRUCTURE_ONLY') {
-    return t('JSON 格式通过；人设表现未自动评价', 'JSON format passed. Character portrayal was not graded.')
+    return t('JSON 格式通过；内容未自动评价', 'JSON format passed. Content was not graded.')
   }
   if (run.mode === 'DIRECT' && run.status === 'PENDING') {
     if (stage === 'request') return t('正在请求模型', 'Requesting model')
@@ -44,15 +44,13 @@ export function runTitle(run: Run, stage: DirectStage | undefined, unsaved: bool
   return statusTitle(run.verdict ?? run.status)
 }
 
-export function checkLabel(check: Check): string {
+/** 内置检查用固定名称；业务检查用题库下发的名称，缺失时退回检查 ID。 */
+export function checkLabel(check: Check, names: CheckName[] = []): string {
   if (check.id === 'schema' && check.path) return check.path
   switch (check.id) {
     case 'json': return t('JSON 语法', 'JSON syntax')
     case 'schema': return t('输出结构', 'Output structure')
-    case 'case-count': return t('用例数量', 'Case count')
-    case 'unique-lengths': return t('长度不重复', 'Unique lengths')
-    case 'boundary-mapping': return t('边界判断', 'Boundary mapping')
-    default: return check.id
+    default: return names.find(name => name.id === check.id)?.label ?? check.id
   }
 }
 
@@ -72,18 +70,19 @@ export function describeFailure(check: Check): string {
     case 'EXTRA_FIELD': return t(`${check.path || '/'} 含有额外字段。`, `${check.path || '/'} has an extra field.`)
     case 'ARRAY_SIZE': return t(`需要 ${check.expected} 项，实际 ${check.actual} 项。`,
       `Expected ${check.expected} items, found ${check.actual}.`)
-    case 'DUPLICATE_KEY': return t('同一个长度只能出现一次。', 'Each length may appear only once.')
+    case 'DUPLICATE_KEY': return t(`有重复的键：${check.expected} 项中只有 ${check.actual} 个不同的值。`,
+      `Duplicate keys: ${check.expected} items but only ${check.actual} distinct values.`)
     case 'BOUNDARY_MAPPING': {
       const expected = check.expected as { boundaries: Record<string, boolean> }
       const actual = check.actual as { boundaries: Record<string, boolean | null>; unexpectedCount: number }
       const parts = Object.entries(expected.boundaries).map(([length, value]) => {
         const received = actual.boundaries[length]
         return received === null
-          ? t(`缺少长度 ${length}`, `Missing length ${length}`)
-          : t(`长度 ${length} 应为 ${value}，实际为 ${received}`, `Length ${length} should be ${value}, found ${received}`)
+          ? t(`缺少 ${length}`, `Missing ${length}`)
+          : t(`${length} 应为 ${value}，实际为 ${received}`, `${length} should be ${value}, found ${received}`)
       })
-      if (actual.unexpectedCount) parts.push(t(`另有 ${actual.unexpectedCount} 个题目未要求的长度`,
-        `${actual.unexpectedCount} more lengths were not requested`))
+      if (actual.unexpectedCount) parts.push(t(`另有 ${actual.unexpectedCount} 个题目未要求的项`,
+        `${actual.unexpectedCount} more items were not requested`))
       return parts.join(t('。', '. ')) + t('。', '.')
     }
     default: return check.path
