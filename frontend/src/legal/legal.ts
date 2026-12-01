@@ -10,7 +10,7 @@ export interface LegalDocument { title: Bilingual; sections: readonly LegalSecti
 export const LEGAL_EFFECTIVE_DATE = '2026-12-01'
 
 /** 联系方式（邮箱或网址）。留空时页面不显示“联系我们”一节。 */
-export const LEGAL_CONTACT = ''
+export const LEGAL_CONTACT = 'lhr622@qq.com'
 
 /** 地址栏中的 #privacy / #terms 对应的页面；其他 hash 返回 undefined。 */
 export function legalKindFromHash(hash: string): LegalKind | undefined {
