@@ -40,8 +40,22 @@ public class ProblemPackages {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
-    private final ResourceLoader resources;
-    private final String root;
+    /** Where package files come from: a path such as {@code 001/v1/problem.json} maps to its bytes. */
+    @FunctionalInterface
+    interface Source {
+        byte[] read(String path) throws IOException;
+
+        default boolean exists(String path) {
+            try {
+                read(path);
+                return true;
+            } catch (IOException missing) {
+                return false;
+            }
+        }
+    }
+
+    private final Source source;
 
     /** Reads the packages bundled with the build. */
     public ProblemPackages(ResourceLoader resources) {
@@ -51,8 +65,61 @@ public class ProblemPackages {
     /** Reads packages under {@code root}, a resource location ending in {@code /}. */
     public ProblemPackages(ResourceLoader resources, String root) {
         if (!root.endsWith("/")) throw new IllegalArgumentException("Problem root must end with /");
-        this.resources = resources;
-        this.root = root;
+        this.source = new Source() {
+            @Override
+            public byte[] read(String path) throws IOException {
+                try (var input = resources.getResource(root + path).getInputStream()) {
+                    return input.readAllBytes();
+                }
+            }
+
+            // A resource lookup can answer existence without opening the stream.
+            @Override
+            public boolean exists(String path) {
+                return resources.getResource(root + path).exists();
+            }
+        };
+    }
+
+    private ProblemPackages(Source source) {
+        this.source = source;
+    }
+
+    /**
+     * Lints one version held in memory (an admin draft). Keys are package-relative paths such as
+     * {@code problem.json} or {@code cases/case-1.json}; files the package does not use are rejected.
+     */
+    public static ProblemPack fromFiles(String problemId, int version, Map<String, String> files) {
+        String base = problemId + "/v" + version + "/";
+        var used = new HashSet<String>();
+        var pack = new ProblemPackages(path -> {
+            String relative = path.startsWith(base) ? path.substring(base.length()) : path;
+            String text = files.get(relative);
+            if (text == null) throw new IOException("Missing file");
+            used.add(relative);
+            return text.getBytes(StandardCharsets.UTF_8);
+        }).loadVersion(problemId, version);
+        var unused = new TreeMap<>(files);
+        unused.keySet().removeAll(used);
+        require(unused.isEmpty(), "Unused files: " + String.join(", ", unused.keySet()));
+        return pack;
+    }
+
+    /** The editable files of a version, pretty-printed; the inverse of {@link #fromFiles}. */
+    public static Map<String, String> toFiles(ProblemPack pack) {
+        var files = new TreeMap<String, String>();
+        files.put("problem.json", pretty(pack.problem()));
+        if (pack.schema() != null) files.put("schema.json", pretty(pack.schema()));
+        pack.translations().forEach((locale, text) -> files.put("i18n/" + locale + ".json", pretty(text)));
+        for (var item : pack.cases()) {
+            files.put("cases/" + item.caseId() + ".json", pretty(item.definition()));
+            files.put("fixtures/" + item.caseId() + ".json", pretty(item.fixtures()));
+        }
+        return files;
+    }
+
+    private static String pretty(JsonNode node) {
+        return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(node) + "\n";
     }
 
     public List<ProblemPack> loadPublished() {
@@ -91,8 +158,7 @@ public class ProblemPackages {
         if (publishedVersion == null) throw new UnknownProblem(problemId);
         int version = requestedVersion == null ? publishedVersion : requestedVersion;
         if (version > publishedVersion
-                || version < publishedVersion && !resources.getResource(
-                        root + problemId + "/v" + version + "/problem.json").exists()) {
+                || version < publishedVersion && !source.exists(problemId + "/v" + version + "/problem.json")) {
             throw new UnknownProblem(problemId + "/v" + version);
         }
         return new PublishedProblem(loadVersion(problemId, version), publishedVersion);
@@ -390,7 +456,7 @@ public class ProblemPackages {
     }
 
     private boolean hasFile(String path, String base) {
-        return resources.getResource(root + base + path).exists();
+        return source.exists(base + path);
     }
 
     private static boolean pointerField(JsonNode rule, String field) {
@@ -432,8 +498,8 @@ public class ProblemPackages {
     }
 
     private JsonNode read(String path, Map<String, byte[]> files) {
-        try (var input = resources.getResource(root + path).getInputStream()) {
-            byte[] bytes = input.readAllBytes();
+        try {
+            byte[] bytes = source.read(path);
             files.put(path, bytes);
             return JSON.readTree(bytes);
         } catch (IOException | RuntimeException error) {

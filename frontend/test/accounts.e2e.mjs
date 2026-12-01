@@ -78,7 +78,8 @@ try {
   await createUser(jar, database, ACCOUNTS.bob)
   await createUser(jar, database, ACCOUNTS.carol)
 
-  start('java', ['-jar', jar, `--server.port=${apiPort}`, `--prompt-practice.database.path=${database}`], { cwd: temp })
+  start('java', ['-jar', jar, `--server.port=${apiPort}`, `--prompt-practice.database.path=${database}`,
+    `--prompt-practice.admin.emails=${ACCOUNTS.alice.email}`], { cwd: temp })
   await until(async () => (await fetch(`${api}/api/health`)).ok, 'Spring readiness')
 
   const webPort = await freePort()
@@ -185,6 +186,7 @@ try {
     await verifyM5({ openContext, signIn, accounts: ACCOUNTS, origin, app, root })
   } else {
     await verifyAccounts({ openContext, signIn, app })
+    await verifyAdmin({ openContext, signIn, app })
     await verifyDeletion({ openContext, signIn, app })
   }
 } finally {
@@ -193,6 +195,35 @@ try {
   await Promise.all(children.map(({ child }) => (child.exitCode === null ? once(child, 'exit') : null)))
   // Chrome 退出后仍可能短暂写入用户目录，清理时重试避免 ENOTEMPTY。
   await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+}
+
+/** P7：名单内账号可以新建题目、校验、保存并发布，发布后练习列表立即出现；其他账号看不到入口。 */
+async function verifyAdmin({ openContext, signIn, app }) {
+  const bob = await openContext()
+  await bob.go(app)
+  await signIn(bob, ACCOUNTS.bob)
+  await sleep(300)
+  assert.equal(await bob.page("document.querySelector('#admin-toggle') === null"), true)
+  assert.equal(await bob.page("fetch('/api/admin/problems').then(r => r.status)"), 403)
+
+  const alice = await openContext()
+  await alice.go(app)
+  await signIn(alice, ACCOUNTS.alice)
+  await alice.waitFor("document.querySelector('#admin-toggle') !== null", 'admin entry')
+  await alice.page("document.querySelector('#admin-toggle').click()")
+  await alice.waitFor("document.querySelector('#admin-panel .admin-list button') !== null", 'admin problem list')
+  await alice.change('#admin-new-id', '909')
+  await alice.clickText('新建')
+  await alice.waitFor("document.querySelector('#admin-content')?.value.includes('\"problemId\": \"909\"')", 'template draft')
+  await alice.page("document.querySelector('#admin-check').click()")
+  await alice.waitFor("document.querySelector('#admin-report')?.textContent.includes('校验通过')", 'check passes')
+  await alice.page("document.querySelector('#admin-save').click()")
+  await alice.waitFor("document.querySelector('#admin-publish')?.disabled === false", 'publish enabled after save')
+  await alice.page("document.querySelector('#admin-publish').click()")
+  await alice.waitFor("document.querySelector('#admin-panel [role=status]')?.textContent.includes('已发布 909 v1')", 'published')
+  await alice.clickText('返回练习')
+  await alice.waitFor("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === '909 · 新题目')", 'new problem in practice list')
+  console.log('PASS P7 admin: create, check, save and publish a problem; non-admins see no entry')
 }
 
 /** D20：账号设置中确认后立即删除；会话失效；删除后不能再登录，其他账号不受影响。 */

@@ -19,6 +19,8 @@ import LoginForm from '../account/LoginForm.vue'
 import EmailLinks from '../account/EmailLinks.vue'
 import ModelSettings from '../model/ModelSettings.vue'
 import OnboardingBanner from '../guide/OnboardingBanner.vue'
+import AdminPanel from '../admin/AdminPanel.vue'
+import { isAdmin } from '../admin/adminApi'
 import { dismissGuide, guideDismissed } from '../guide/guide'
 import { getLocale, t, type Locale } from '../i18n/locale'
 import LegalPage from '../legal/LegalPage.vue'
@@ -76,6 +78,14 @@ watch(profile, async current => {
     editorPrefs.value = {}
   }
 }, { immediate: true })
+// 题库管理入口只对名单内账号显示；名单由服务端配置，前端只探测一次。
+const admin = ref(false)
+const adminOpen = ref(false)
+watch(profile, async current => {
+  admin.value = !!current && accountMode.value && await isAdmin()
+  if (!admin.value) adminOpen.value = false
+}, { immediate: true })
+
 function onAccountDeleted() {
   prefsOpen.value = false
   accountDeleted()
@@ -107,6 +117,8 @@ function onPrefsSaved(saved: Settings) {
         <button type="button" :disabled="busy" :aria-expanded="prefsOpen" aria-controls="settings-panel" @click="prefsOpen = !prefsOpen">
           {{ t('偏好设置', 'Preferences') }}
         </button>
+        <button v-if="admin" id="admin-toggle" type="button" :disabled="busy" :aria-expanded="adminOpen" aria-controls="admin-panel"
+          @click="adminOpen = !adminOpen">{{ t('题库管理', 'Problem admin') }}</button>
         <span class="meta">{{ profile.email }}</span>
         <button type="button" :disabled="busy" @click="signOut">{{ t('退出', 'Sign out') }}</button>
       </template>
@@ -137,6 +149,8 @@ function onPrefsSaved(saved: Settings) {
     </div>
     <SettingsPanel v-if="accountMode && prefsOpen && profile" id="settings-panel"
       @saved="onPrefsSaved" @close="prefsOpen = false" @deleted="onAccountDeleted" />
+    <AdminPanel v-if="adminOpen" @close="adminOpen = false" @published="load" />
+    <template v-else>
     <CoursePanel v-if="problems.length" :current="problem?.problemId" :progress="progress" @select="selectProblem" />
     <ProblemList v-if="problems.length" :problems="problems" :progress="progress" :current="problem?.problemId"
       :loading="loading" @select="selectProblem" />
@@ -197,6 +211,7 @@ function onPrefsSaved(saved: Settings) {
         </section>
       </div>
     </div>
+    </template>
   </main>
   <footer class="site-footer">
     <a href="#privacy">{{ t('隐私政策', 'Privacy') }}</a>

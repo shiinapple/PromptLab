@@ -63,27 +63,48 @@ public class ProblemImporter implements ApplicationRunner {
                 if (save(pack, now)) added++;
             }
             for (var release : releases.entrySet()) {
-                var pack = packs.stream().filter(item -> item.problemId().equals(release.getKey())
-                        && item.version() == release.getValue()).findFirst().orElseThrow();
-                var problem = pack.problem();
-                jdbc.sql("""
-                        INSERT INTO problems(problem_id, published_version, category, difficulty, capability, updated_at)
-                        VALUES (:id, :version, :category, :difficulty, :capability, :now)
-                        ON CONFLICT (problem_id) DO UPDATE SET
-                            published_version = excluded.published_version,
-                            category = excluded.category,
-                            difficulty = excluded.difficulty,
-                            capability = excluded.capability,
-                            updated_at = excluded.updated_at
-                        WHERE excluded.published_version > problems.published_version
-                        """).param("id", pack.problemId()).param("version", pack.version())
-                        .param("category", problem.path("category").stringValue(""))
-                        .param("difficulty", problem.path("difficulty").stringValue(""))
-                        .param("capability", problem.path("capability").stringValue(""))
-                        .param("now", now).update();
+                release(packs.stream().filter(item -> item.problemId().equals(release.getKey())
+                        && item.version() == release.getValue()).findFirst().orElseThrow(), now);
             }
             return new Result(packs.size(), added);
         });
+    }
+
+    /**
+     * Publishes a linted package as a new version (admin publish). {@code files} are the exact bytes the
+     * hash covers, kept so the version can be exported into {@code content/problems} unchanged.
+     * {@code alongside} runs in the same transaction (the admin store clears the draft there).
+     */
+    public void publish(ProblemPack pack, String filesJson, Runnable alongside) {
+        write.execute(() -> {
+            long now = clock.millis();
+            if (!save(pack, now)) throw new IllegalStateException("Version already exists: " + pack.problemId());
+            jdbc.sql("INSERT INTO problem_version_files(problem_id, version, files_json) VALUES (:id, :version, :files)")
+                    .param("id", pack.problemId()).param("version", pack.version()).param("files", filesJson).update();
+            release(pack, now);
+            alongside.run();
+            return null;
+        });
+    }
+
+    /** Points the problem at this version unless a newer one is already published. */
+    private void release(ProblemPack pack, long now) {
+        var problem = pack.problem();
+        jdbc.sql("""
+                INSERT INTO problems(problem_id, published_version, category, difficulty, capability, updated_at)
+                VALUES (:id, :version, :category, :difficulty, :capability, :now)
+                ON CONFLICT (problem_id) DO UPDATE SET
+                    published_version = excluded.published_version,
+                    category = excluded.category,
+                    difficulty = excluded.difficulty,
+                    capability = excluded.capability,
+                    updated_at = excluded.updated_at
+                WHERE excluded.published_version > problems.published_version
+                """).param("id", pack.problemId()).param("version", pack.version())
+                .param("category", problem.path("category").stringValue(""))
+                .param("difficulty", problem.path("difficulty").stringValue(""))
+                .param("capability", problem.path("capability").stringValue(""))
+                .param("now", now).update();
     }
 
     private boolean save(ProblemPack pack, long now) {

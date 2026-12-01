@@ -156,19 +156,19 @@ M0 的 `GET /api/health` 在应用接受流量时返回 `200 {"status":"UP"}`。
 | `GET /api/progress` | 需登录。`{items: [{problemId, version, casesTotal, casesPassed, score}]}`：按每题当前发布版本统计已通过的公开用例数，`score` 为各用例最佳得分的平均值（没跑过的用例按 0 计）。只统计仍保留的运行，未归档运行按 D17 过期后不再计入 |
 
 “运行全部用例”是前端功能：用同一个 Prompt 依次为每个公开用例创建直连运行并判题，每个用例单独调用一次模型，可以中途停止。
-## 前端判题契约（待实现）
 
-所有者 2026-11-29 决定：所有题目在前端判定，服务端不再判题。本节是实现依据，任务见 [FRONTEND-JUDGE](../tasks/FRONTEND-JUDGE.md)。
+## 管理后台（规划 P7）
 
-- `GET /api/problems/{problemId}`（含 `?version=`）：响应返回该版本的 `outputMode`（题包缺省为 `json`）。`json` 题的 `judge.schema` 为该版本的 `schema.json` 原文。`text` 题省略 `judge`。每个 `cases[]` 的 `assertions` 原样下发，保留 `grading`。
-- `POST /api/runs/{runId}/result`，`status` 为 `COMPLETED` 时，请求增加必填 `judgement`：`{"verdict": "PASSED" | "FORMAT_ERROR" | "WRONG_ANSWER", "checks": [...]}`。`checks` 的每项为 `id`、`path`、`status`（`PASS`/`FAIL`）、`code`、`expected`、`actual`，与原服务端判题投影一致。
-- 服务端不解析 `rawOutput` 判题；原文照常保存并限长。校验规则：
-  - `verdict` 必须在枚举内；`checks` 不超过 64 项，每项只接受上述字段，超出返回 422 `INVALID_RESULT`。
-  - `PASSED` 要求提交的检查项全部 `PASS`。
-  - `json` 题接受 `json`、`schema` 和该用例的断言 ID。`FORMAT_ERROR` 要求 `json` 或 `schema` 失败。`WRONG_ANSWER` 要求 `json`、`schema` 通过且至少一条断言失败。
-  - `text` 题仅接受该用例的断言 ID，禁止出现 `json` 或 `schema`。`WRONG_ANSWER` 要求至少一条断言失败，`FORMAT_ERROR` 返回 422。
-  - 检查 ID 非法或 `verdict` 与 `checks` 不一致时返回 422 `INVALID_RESULT`。
-- 存储：`judged_by = 'client'`，并记录题包内容哈希 `rules_hash`，即运行所用版本的 `hashes.json` 登记值。响应增加 `judgedBy` 字段。
-- 历史运行保持 `judged_by = 'server'`，显示为“服务端判定”。
-- 页面和历史标注“前端判定”。这只是学习记录的自报结果，不作为可信排名依据（D01）。
-- 其它错误码和 `reported` 字段沿用既有约定。
+仅 `PROMPT_PRACTICE_ADMIN_EMAILS`（逗号分隔，默认空）里的账号可用，其他账号一律 403；写请求同样需要会话 CSRF。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/admin/problems` | 已发布题目与未发布草稿：`problemId`、`publishedVersion`、`title`、`draftRevision` |
+| GET | `/api/admin/problems/{id}/draft` | 草稿；没有草稿时返回 `revision: 0` 的起点（最新版本文件、版本号 +1；新题号用模板） |
+| PUT | `/api/admin/problems/{id}/draft` | `{files, revision}`，revision 不一致返回 409 `DRAFT_REVISION_CONFLICT` |
+| DELETE | `/api/admin/problems/{id}/draft` | 放弃草稿 |
+| POST | `/api/admin/problems/{id}/draft/check` | `{files}`，不写库；返回 `{version, ok, error, fixtures[]}`（lint + 每个夹具过判题） |
+| POST | `/api/admin/problems/{id}/draft/publish` | `{revision}`；校验不通过返回 422 `INVALID_PROBLEM`，通过则写入新的不可变版本并删除草稿 |
+| GET | `/api/admin/problems/{id}/versions/{v}` | 某版本的原始文件与 `contentHash`，写回 `content/problems/<id>/v<v>/` 并登记 `hashes.json` 即可让 Git 与数据库一致 |
+
+`files` 的键是包内相对路径：`problem.json`、`schema.json`、`i18n/zh-CN.json`、`i18n/en.json`、`cases/case-N.json`、`fixtures/case-N.json`；包里用不到的文件会被拒绝。发布的版本号由服务端决定（现有最大版本 +1），启动导入只会推进、不会回退已发布版本。

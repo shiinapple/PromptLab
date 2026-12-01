@@ -99,26 +99,10 @@ class ProblemPackagesLintTest {
     }
 
     private void checkFixtures(String version, ProblemPackages.ProblemPack pack) {
-        boolean passed = false;
-        boolean failed = false;
-        for (var item : pack.cases()) {
-            for (JsonNode fixture : item.fixtures()) {
-                String label = version + "/" + item.caseId() + "/" + fixture.path("id").stringValue();
-                var grade = judge.judge(fixture.path("rawOutput").stringValue(), JudgeService.OutputMode.of(pack.problem()),
-                        pack.schema(), item.assertions(), item.definition().path("references"));
-                if (fixture.has("score")) {
-                    assertThat(grade.score()).as("%s score", label).isEqualTo(fixture.path("score").intValue());
-                }
-                assertThat(grade.verdict()).as("%s verdict", label).isEqualTo(fixture.path("verdict").stringValue());
-                List<String> failures = "WRONG_ANSWER".equals(grade.verdict()) ? grade.checks().stream()
-                        .filter(check -> "FAIL".equals(check.status())).map(JudgeService.Check::id).toList()
-                        : List.of();
-                assertThat(failures).as("%s failed check IDs", label).containsExactlyInAnyOrderElementsOf(
-                        fixture.path("failedCheckIds").valueStream().map(JsonNode::stringValue).toList());
-                passed |= "PASSED".equals(grade.verdict());
-                failed |= !"PASSED".equals(grade.verdict());
-            }
+        var outcomes = FixtureCheck.run(judge, pack);
+        for (var outcome : outcomes) {
+            assertThat(outcome.ok()).as("%s/%s/%s: %s", version, outcome.caseId(), outcome.fixtureId(), outcome).isTrue();
         }
-        assertThat(passed && failed).as("%s must have a passing and a failing fixture", version).isTrue();
+        assertThat(FixtureCheck.covers(outcomes)).as("%s must have a passing and a failing fixture", version).isTrue();
     }
 }
