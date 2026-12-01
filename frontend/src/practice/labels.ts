@@ -148,3 +148,28 @@ function lengthUnit(unit: string | undefined): string {
     default: return t('字符', 'characters')
   }
 }
+
+/** 题库里的分类与难度可以新增；没有译名时直接显示原值。 */
+const CATEGORY_NAMES: Record<string, [string, string]> = {
+  fundamentals: ['基础', 'Fundamentals'],
+  development: ['开发', 'Development'],
+  business: ['业务', 'Business'],
+  roleplay: ['角色扮演', 'Role play'],
+  security: ['安全', 'Security'],
+}
+const DIFFICULTY_NAMES: Record<string, [string, string]> = {
+  beginner: ['入门', 'Beginner'],
+  basic: ['基础', 'Basic'],
+  intermediate: ['进阶', 'Intermediate'],
+  advanced: ['高级', 'Advanced'],
+}
+
+export function categoryLabel(value: string): string {
+  const names = CATEGORY_NAMES[value]
+  return names ? t(names[0], names[1]) : value
+}
+
+export function difficultyLabel(value: string): string {
+  const names = DIFFICULTY_NAMES[value]
+  return names ? t(names[0], names[1]) : value
+}

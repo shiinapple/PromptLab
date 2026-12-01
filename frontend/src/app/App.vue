@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { usePractice } from '../practice/usePractice'
-import { runTitle, statusSymbol } from '../practice/labels'
+import { categoryLabel, runTitle, statusSymbol } from '../practice/labels'
 import SettingsPanel from '../practice/SettingsPanel.vue'
 import type { EditorPrefs, Settings } from '../practice/settings'
 import { readSettings } from '../practice/settingsApi'
@@ -12,7 +12,8 @@ import ManualRunSection from '../practice/ManualRunSection.vue'
 import CheckList from '../practice/CheckList.vue'
 import ProblemList from '../practice/ProblemList.vue'
 import BatchSummary from '../practice/BatchSummary.vue'
-import CoursePanel from '../course/CoursePanel.vue'
+import CourseLesson from '../course/CourseLesson.vue'
+import { lessons, type Lesson } from '../course/lessons'
 import ReferencePanel from '../practice/ReferencePanel.vue'
 import HistoryPanel from '../practice/HistoryPanel.vue'
 import LoginForm from '../account/LoginForm.vue'
@@ -31,8 +32,8 @@ const {
   feedback: { busy, error, notice, action },
   direct: { text: directText, stage, seconds, pending, save, stop, lastFailure },
   manual: { raw, confirmed, edit, importFile, grade },
-  problems, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
-  load, selectProblem, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download, progress, batch,
+  problems, view, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
+  load, selectProblem, showList, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download, progress, batch,
   accountMode, profile, authRequired, conflict, draftSaving, historyRevision, openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
 } = usePractice()
 
@@ -98,192 +99,310 @@ function onEmailVerified() {
 function onPrefsSaved(saved: Settings) {
   editorPrefs.value = saved.editorPrefs
 }
+
+// ───── 导航：新手教程（课程）与题库（题目）两个区域 ─────
+// 带题目或运行参数的链接直接进入题库，其余从新手教程开始；首页（第 0 课与题库列表）不能做题。
+const deepLink = new URLSearchParams(location.search)
+const section = ref<'course' | 'bank'>(deepLink.has('problem') || deepLink.has('run') ? 'bank' : 'course')
+const sideOpen = ref(true)
+const lessonNo = ref(0)
+const currentLesson = computed(() => lessons.find(item => item.n === lessonNo.value) ?? lessons[0])
+
+/** 某题的所有用例都已通过。 */
+function passed(problemId: string | null): boolean {
+  const entry = progress.value.find(item => item.problemId === problemId)
+  return !!entry && entry.casesPassed === entry.casesTotal
+}
+const lessonDone = computed(() => passed(currentLesson.value.problem))
+const doneCount = computed(() => lessons.filter(item => item.problem && passed(item.problem)).length)
+const lessonCount = lessons.filter(item => item.problem).length
+
+// 当前页面是否有可练习的题目：课程里只有连接了题目的课才有。
+const hasPractice = computed(() => section.value === 'course'
+  ? currentLesson.value.problem === problem.value?.problemId && !!publicCase.value
+  : !!problem.value && !!publicCase.value)
+
+/** 在隐私政策/服务条款页点导航时回到练习界面。 */
+function leaveLegal() {
+  if (legal.value) location.hash = ''
+}
+async function openLesson(item: Lesson) {
+  leaveLegal()
+  section.value = 'course'
+  lessonNo.value = item.n
+  if (item.problem && problem.value?.problemId !== item.problem) await selectProblem(item.problem)
+}
+async function openProblem(id: string) {
+  leaveLegal()
+  section.value = 'bank'
+  adminOpen.value = false
+  await selectProblem(id)
+}
+function openBank() {
+  leaveLegal()
+  section.value = 'bank'
+  adminOpen.value = false
+  if (view.value !== 'list') showList()
+}
+function openCourse() {
+  leaveLegal()
+  section.value = 'course'
+  adminOpen.value = false
+  if (currentLesson.value.problem && problem.value?.problemId !== currentLesson.value.problem) {
+    selectProblem(currentLesson.value.problem)
+  }
+}
+
+const mainTitle = computed(() => {
+  if (section.value === 'course') return currentLesson.value.guide ? t('怎么使用这个网站', 'How to use this site') : `第 ${currentLesson.value.n} 课 · ${currentLesson.value.title}`
+  if (view.value === 'list' || !problem.value) return t('题库', 'Problems')
+  return problem.value.title
+})
+
+// ───── 分隔线拖动：左右宽度（%）与右下结果区高度（px） ─────
+const lw = ref(46)
+const bh = ref(Math.max(300, Math.round((window.innerHeight - 110) * 0.5)))
+const splitEl = ref<HTMLElement>()
+/** 通用的分隔线拖动：按下后在分隔线上跟踪指针，松开时清理监听。 */
+function drag(event: PointerEvent, onMove: (ev: PointerEvent) => void) {
+  const gutter = event.currentTarget as HTMLElement
+  gutter.setPointerCapture(event.pointerId)
+  gutter.classList.add('drag')
+  const up = () => {
+    gutter.classList.remove('drag')
+    gutter.removeEventListener('pointermove', onMove)
+    gutter.removeEventListener('pointerup', up)
+  }
+  gutter.addEventListener('pointermove', onMove)
+  gutter.addEventListener('pointerup', up)
+}
+function startVertical(event: PointerEvent) {
+  drag(event, ev => {
+    const rect = splitEl.value!.getBoundingClientRect()
+    lw.value = Math.min(75, Math.max(25, ((ev.clientX - rect.left - 8) / (rect.width - 16)) * 100))
+  })
+}
+function startHorizontal(event: PointerEvent) {
+  const column = (event.currentTarget as HTMLElement).parentElement!
+  drag(event, ev => {
+    const rect = column.getBoundingClientRect()
+    bh.value = Math.min(rect.height - 140, Math.max(120, rect.bottom - ev.clientY - 4))
+  })
+}
 </script>
 
 <template>
-  <header class="site-header">
-    <div>
-      <span class="brand">Prompt Practice</span>
-      <button id="settings-toggle" type="button" :disabled="busy" :aria-expanded="settingsOpen" aria-controls="model-settings" @click="settingsOpen = !settingsOpen">
-        {{ t('模型设置', 'Model settings') }}
-      </button>
-      <button type="button" :disabled="busy" @click="guideOpen = true">{{ t('查看引导', 'Show guide') }}</button>
-    </div>
-    <div>
-      <button type="button" :disabled="busy || loading" :lang="otherLocale" @click="changeLocale(otherLocale)">
+  <div v-if="accountMode && authRequired" class="auth-page">
+    <header class="auth-top">
+      <div class="brand">Prompt<span>Practice</span></div>
+      <button type="button" class="text-btn" :disabled="busy || loading" :lang="otherLocale" @click="changeLocale(otherLocale)">
         {{ otherLocale === 'en' ? 'English' : '中文' }}
       </button>
-      <template v-if="accountMode && profile">
-        <button type="button" :disabled="busy" :aria-expanded="prefsOpen" aria-controls="settings-panel" @click="prefsOpen = !prefsOpen">
-          {{ t('偏好设置', 'Preferences') }}
+    </header>
+    <main class="auth-main">
+      <LoginForm class="auth-card" @signed-in="signedIn" />
+    </main>
+  </div>
+  <div v-else class="app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">Prompt<span>Practice</span></div>
+        <nav class="nav" :aria-label="t('主导航', 'Main navigation')">
+          <button type="button" :class="{ active: section === 'course' && !adminOpen }" :aria-current="section === 'course' && !adminOpen ? 'page' : undefined"
+            :disabled="busy || loading" @click="openCourse">{{ t('新手教程', 'Course') }}</button>
+          <button type="button" :class="{ active: section === 'bank' && !adminOpen }" :aria-current="section === 'bank' && !adminOpen ? 'page' : undefined"
+            :disabled="busy || loading" @click="openBank">{{ t('题库', 'Problems') }}</button>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <button type="button" class="text-btn" :disabled="busy || loading" :lang="otherLocale" @click="changeLocale(otherLocale)">
+          {{ otherLocale === 'en' ? 'English' : '中文' }}
         </button>
-        <button v-if="admin" id="admin-toggle" type="button" :disabled="busy" :aria-expanded="adminOpen" aria-controls="admin-panel"
-          @click="adminOpen = !adminOpen">{{ t('题库管理', 'Problem admin') }}</button>
-        <span class="meta">{{ profile.email }}</span>
-        <button type="button" :disabled="busy" @click="signOut">{{ t('退出', 'Sign out') }}</button>
-      </template>
-    </div>
-  </header>
-  <main v-if="legal">
-    <LegalPage :kind="legal" />
-  </main>
-  <main v-else>
-    <h1>{{ problem?.title ?? t('Prompt 练习', 'Prompt practice') }}</h1>
-    <EmailLinks v-if="accountMode" :profile="profile" @verified="onEmailVerified" @password-reset="accountDeleted" />
-    <LoginForm v-if="accountMode && authRequired" @signed-in="signedIn" />
-    <p v-if="loading" role="status">{{ t('正在加载题目…', 'Loading problem…') }}</p>
-    <div v-if="conflict" class="feedback error" role="alert" aria-live="assertive">
-      {{ t(`草稿在其他地方已更新（服务器 revision ${conflict.serverRevision}）。`,
-        `The draft changed elsewhere (server revision ${conflict.serverRevision}).`) }}
-      <button type="button" :disabled="busy" @click="useServerDraft">{{ t('使用服务器版本', 'Use server draft') }}</button>
-      <button type="button" :disabled="busy" @click="overwriteDraft">{{ t('用本地编辑覆盖', 'Overwrite with my edits') }}</button>
-    </div>
-    <div v-if="error" class="feedback error" role="alert" aria-live="assertive">{{ error }}</div>
-    <p v-if="notice" class="feedback" role="status">{{ notice }}</p>
-    <button v-if="!problem && !loading" type="button" @click="load">{{ t('重新加载', 'Reload') }}</button>
-    <OnboardingBanner v-if="showGuide" @configure="settingsOpen = true; guideOpen = false"
-      @use-manual="setMode('D0'); closeGuide()" @close="closeGuide" />
-    <div id="model-settings" :hidden="!settingsOpen">
-      <ModelSettings v-if="settingsOpen" :store="store" :transport="transport"
-        @saved="syncConnection" @close="closeSettings" />
-    </div>
-    <SettingsPanel v-if="accountMode && prefsOpen && profile" id="settings-panel"
-      @saved="onPrefsSaved" @close="prefsOpen = false" @deleted="onAccountDeleted" />
-    <AdminPanel v-if="adminOpen" @close="adminOpen = false" @published="load" />
-    <template v-else>
-    <CoursePanel v-if="problems.length" :current="problem?.problemId" :progress="progress" @select="selectProblem" />
-    <ProblemList v-if="problems.length" :problems="problems" :progress="progress" :current="problem?.problemId"
-      :loading="loading" @select="selectProblem" />
-    <div v-if="problem && publicCase && !(accountMode && authRequired)" class="workspace">
-      <ProblemPanel :problem="problem" :public-case="publicCase" :historical="historical" :loading="loading"
-        @current="selectProblem(problem.problemId)" @select-case="selectCase" />
+        <button type="button" class="text-btn" :disabled="busy" @click="guideOpen = true">{{ t('查看引导', 'Show guide') }}</button>
+        <span class="legal-links">
+          <a href="#privacy">{{ t('隐私政策', 'Privacy') }}</a>
+          <a href="#terms">{{ t('服务条款', 'Terms') }}</a>
+        </span>
+        <template v-if="accountMode && profile">
+          <button type="button" class="text-btn" :disabled="busy" :aria-expanded="prefsOpen" aria-controls="settings-panel" @click="prefsOpen = !prefsOpen">
+            {{ t('偏好设置', 'Preferences') }}
+          </button>
+          <button v-if="admin" id="admin-toggle" type="button" class="text-btn" :disabled="busy" :aria-expanded="adminOpen" aria-controls="admin-panel"
+            @click="adminOpen = !adminOpen">{{ t('题库管理', 'Problem admin') }}</button>
+          <span class="account-mail">{{ profile.email }}</span>
+          <button type="button" class="text-btn" :disabled="busy" @click="signOut">{{ t('退出', 'Sign out') }}</button>
+        </template>
+        <button id="settings-toggle" type="button" class="model-btn" :class="{ on: ready() }" :disabled="busy"
+          :aria-expanded="settingsOpen" aria-controls="model-settings" @click="settingsOpen = !settingsOpen">
+          <span class="dot" aria-hidden="true" />{{ t('配置模型', 'Configure model') }}
+        </button>
+      </div>
+    </header>
 
-      <div class="activity">
-        <PromptPanel v-model="prompt" :editor-prefs="editorPrefs" :role="slot?.role" :preview="preview" :mode="mode" :connection="connection" :busy="busy || loading"
-          :settings-open="settingsOpen" :historical="historical" :has-run="!!run" @update:mode="setMode"
-          :case-count="problem.cases.length"
-          @restore="restoreTemplate" @configure="settingsOpen = true" @run="freeze" @run-all="runAllCases" />
-        <BatchSummary v-if="batch" :items="batch" :running="busy && batch.some(item => item.state === 'running' || item.state === 'waiting')"
-          @open="openRun" @stop="stopBatch" />
-        <p v-if="accountMode && historical" class="help">
-          <button type="button" :disabled="busy || loading" @click="copyDraftToCurrent">{{ t('复制到当前版本', 'Copy to current version') }}</button>
-        </p>
-        <HistoryPanel v-if="accountMode" :problem-id="problem.problemId" :revision="historyRevision" :busy="busy || loading"
-          @open="openRun" />
-
-        <section v-if="run" class="panel" aria-labelledby="run-heading">
-          <div class="section-heading">
-            <h2 id="run-heading">{{ t('本次运行', 'Current run') }} ·
-              {{ run.mode === 'DIRECT' ? t('直连', 'Direct') : t('手动', 'Manual') }} · {{ run.caseId }}</h2>
-            <span id="run-status" class="mode" role="status" aria-live="polite" :class="{ passed: run.verdict === 'PASSED', failed }" :data-symbol="symbol">
-              {{ title }}
-            </span>
-          </div>
-          <p class="meta" id="run-id">{{ run.problemId }} · v{{ run.version }} · {{ run.caseId }} · {{ run.runId }}</p>
-          <p v-if="run.mode === 'DIRECT' && run.reported" class="meta">
-            {{ run.reported.modelId }} · {{ run.reported.durationMs }} ms
-          </p>
-          <details>
-            <summary>{{ t('冻结请求', 'Frozen request') }}</summary>
-            <pre id="frozen-request">{{ requestJson }}</pre>
-          </details>
-          <p v-if="snapshotDraft !== undefined && problem.problemId === run.problemId && problem.version === run.version && prompt !== snapshotDraft" class="help">
-            {{ t('当前草稿有改动，本次运行仍使用冻结的请求。', 'The draft has changed. This run uses the frozen request.') }}
-          </p>
-          <DirectRunSection v-if="run.mode === 'DIRECT'" :run="run" :selected-mode="mode" :busy="busy" :error="error"
-            :stage="stage" :seconds="seconds" :unsaved="!!pending" :text="directText" :failure="lastFailure"
-            @stop="stop" @retry-save="action(save)" @use-manual="setMode('D0')" />
-          <ManualRunSection v-if="run.mode === 'D0' && run.status === 'PENDING'" v-model:confirmed="confirmed"
-            :raw="raw" :busy="busy" @copy-request="copyText(requestJson, () => t('请求已复制。', 'Request copied.'))"
-            @download="download" @import-file="importFile" @edit="edit" @grade="grade" />
-          <template v-if="run.rawOutput !== null">
-            <div class="section-heading">
-              <h3>{{ t('模型原始正文', 'Original model output') }}</h3>
-              <button type="button" :disabled="busy" @click="copyText(run.rawOutput, () => t('正文已复制。', 'Output copied.'))">{{ t('复制正文', 'Copy output') }}</button>
-            </div>
-            <pre id="graded-raw">{{ run.rawOutput }}</pre>
+    <div class="frame">
+      <aside class="side" :class="{ collapsed: !sideOpen }" :aria-label="section === 'course' ? t('课程目录', 'Course outline') : t('题目目录', 'Problem list')">
+        <div class="side-head">
+          <span class="side-name">{{ section === 'course' ? t('新手教程', 'Course') : t('题库', 'Problems') }}</span>
+          <button type="button" class="collapse-btn" :aria-expanded="sideOpen" :aria-label="sideOpen ? t('收起目录', 'Collapse list') : t('展开目录', 'Expand list')"
+            :title="sideOpen ? t('收起目录', 'Collapse list') : t('展开目录', 'Expand list')" @click="sideOpen = !sideOpen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 10l-2 2 2 2"/></svg>
+          </button>
+        </div>
+        <div class="side-body">
+          <template v-if="section === 'course'">
+            <template v-for="(item, index) in lessons" :key="item.n">
+              <div v-if="index === 0 || lessons[index - 1].group !== item.group" class="side-group">{{ item.group }}</div>
+              <button type="button" class="side-item" :class="{ on: item.n === lessonNo }" :disabled="busy || loading"
+                @click="openLesson(item)">
+                <span class="no">{{ item.graduation ? '毕' : String(item.n).padStart(2, '0') }}</span>
+                <span class="nm">{{ item.title }}</span>
+                <span v-if="passed(item.problem)" class="st done">✓</span>
+              </button>
+            </template>
           </template>
-          <p v-if="typeof run.score === 'number' && run.checks?.some(check => !['json', 'schema', 'format'].includes(check.id))" id="run-score" class="score">
-            {{ t(`本用例得分 ${run.score} / 100`, `Case score ${run.score} / 100`) }}
-          </p>
-          <CheckList v-if="run.checks" :checks="run.checks" :names="runCheckNames" />
-          <ReferencePanel v-if="run.references?.length" :matches="run.references" :names="runReferenceNames" />
-        </section>
+          <template v-else>
+            <button v-for="item in problems" :key="item.problemId" type="button" class="side-item"
+              :class="{ on: problem?.problemId === item.problemId && view !== 'list' }" :disabled="busy || loading" @click="openProblem(item.problemId)">
+              <span class="no">{{ item.problemId }}</span>
+              <span class="nm">{{ item.title }}</span>
+              <span v-if="passed(item.problemId)" class="st done">✓</span>
+              <span v-else class="st">{{ categoryLabel(item.category) }}</span>
+            </button>
+          </template>
+        </div>
+      </aside>
+
+      <main class="main">
+        <LegalPage v-if="legal" :kind="legal" class="pane-body" />
+        <template v-else>
+          <div class="main-head">
+            <h1 class="main-title">{{ adminOpen ? t('题库管理', 'Problem admin') : mainTitle }}</h1>
+            <span v-if="!adminOpen" class="main-sub">
+              <template v-if="section === 'course'">{{ t('新手教程', 'Course') }} · {{ doneCount }} / {{ lessonCount }} {{ t('已完成', 'completed') }}</template>
+              <template v-else>{{ t('题库', 'Problems') }}<template v-if="problem && view !== 'list'"> · {{ problem.problemId }}</template></template>
+            </span>
+            <button v-if="!adminOpen && section === 'bank' && view !== 'list'" type="button" class="text-btn" :disabled="busy || loading" @click="showList">
+              {{ t('返回题库列表', 'Back to list') }}
+            </button>
+          </div>
+
+          <p v-if="loading" role="status" class="empty">{{ t('正在加载题目…', 'Loading problem…') }}</p>
+          <EmailLinks v-if="accountMode" :profile="profile" @verified="onEmailVerified" @password-reset="accountDeleted" />
+          <div v-if="conflict" class="feedback error" role="alert" aria-live="assertive">
+            {{ t(`草稿在其他地方已更新（服务器 revision ${conflict.serverRevision}）。`,
+              `The draft changed elsewhere (server revision ${conflict.serverRevision}).`) }}
+            <button type="button" :disabled="busy" @click="useServerDraft">{{ t('使用服务器版本', 'Use server draft') }}</button>
+            <button type="button" :disabled="busy" @click="overwriteDraft">{{ t('用本地编辑覆盖', 'Overwrite with my edits') }}</button>
+          </div>
+          <div v-if="error" class="feedback error" role="alert" aria-live="assertive">{{ error }}</div>
+          <p v-if="notice" class="feedback" role="status">{{ notice }}</p>
+          <button v-if="!problems.length && !loading" type="button" @click="load">{{ t('重新加载', 'Reload') }}</button>
+          <OnboardingBanner v-if="showGuide" @configure="settingsOpen = true; guideOpen = false"
+            @use-manual="setMode('D0'); closeGuide()" @close="closeGuide" />
+
+          <div v-if="adminOpen" class="bank-list">
+            <AdminPanel @close="adminOpen = false" @published="load" />
+          </div>
+
+          <div v-else-if="section === 'bank' && view === 'list'" class="bank-list">
+            <ProblemList :problems="problems" :progress="progress" :loading="loading" @open="openProblem" />
+          </div>
+
+          <div v-else ref="splitEl" class="split" :style="{ '--lw': lw + '%', '--bh': bh + 'px' }">
+            <section class="pane left" :aria-label="t('题目描述', 'Problem')">
+              <div class="pane-head"><span>{{ t('题目描述', 'Problem') }}</span></div>
+              <div class="pane-body">
+                <CourseLesson v-if="section === 'course'" :lesson="currentLesson" :done="lessonDone" />
+                <ProblemPanel v-else-if="problem && publicCase" :problem="problem" :public-case="publicCase" :historical="historical" :loading="loading"
+                  :show-history="accountMode" @current="selectProblem(problem.problemId)" @select-case="selectCase">
+                  <template #history>
+                    <p v-if="accountMode && historical" class="help">
+                      <button type="button" :disabled="busy || loading" @click="copyDraftToCurrent">{{ t('复制到当前版本', 'Copy to current version') }}</button>
+                    </p>
+                    <HistoryPanel v-if="accountMode" :problem-id="problem.problemId" :revision="historyRevision" :busy="busy || loading"
+                      @open="openRun" />
+                  </template>
+                </ProblemPanel>
+              </div>
+            </section>
+
+            <div class="gutter-v" role="separator" aria-orientation="vertical" :aria-label="t('拖动调整左右宽度', 'Drag to resize')"
+              :title="t('拖动调整宽度', 'Drag to resize')" @pointerdown="startVertical" />
+
+            <div class="rcol">
+              <section class="pane prompt-pane" :aria-label="t('提示词', 'Prompt')">
+                <PromptPanel v-model="prompt" :idle="!hasPractice" :editor-prefs="editorPrefs" :role="slot?.role" :preview="preview" :mode="mode" :connection="connection" :busy="busy || loading"
+                  :settings-open="settingsOpen" :historical="historical" :has-run="!!run" @update:mode="setMode"
+                  :case-count="problem?.cases.length"
+                  @restore="restoreTemplate" @configure="settingsOpen = true" @run="freeze" @run-all="runAllCases" />
+              </section>
+
+              <div class="gutter-h" role="separator" aria-orientation="horizontal" :aria-label="t('拖动调整上下高度', 'Drag to resize height')"
+                :title="t('拖动调整高度', 'Drag to resize height')" @pointerdown="startHorizontal" />
+
+              <section class="pane result" :aria-label="t('测试', 'Test')">
+                <div class="pane-head"><span>{{ t('测试', 'Test') }}</span></div>
+                <div class="pane-body">
+                  <BatchSummary v-if="batch" :items="batch" :running="busy && batch.some(item => item.state === 'running' || item.state === 'waiting')"
+                    @open="openRun" @stop="stopBatch" />
+
+                  <template v-if="run && hasPractice">
+                    <div class="section-heading">
+                      <h3 id="run-heading">{{ t('本次运行', 'Current run') }} ·
+                        {{ run.mode === 'DIRECT' ? t('直连', 'Direct') : t('手动', 'Manual') }} · {{ run.caseId }}</h3>
+                      <span id="run-status" class="mode" role="status" aria-live="polite" :class="{ passed: run.verdict === 'PASSED', failed }" :data-symbol="symbol">
+                        {{ title }}
+                      </span>
+                    </div>
+                    <p class="meta" id="run-id">{{ run.problemId }} · v{{ run.version }} · {{ run.caseId }} · {{ run.runId }}</p>
+                    <p v-if="run.mode === 'DIRECT' && run.reported" class="meta">
+                      {{ run.reported.modelId }} · {{ run.reported.durationMs }} ms
+                    </p>
+                    <details>
+                      <summary>{{ t('冻结请求', 'Frozen request') }}</summary>
+                      <pre id="frozen-request">{{ requestJson }}</pre>
+                    </details>
+                    <p v-if="snapshotDraft !== undefined && problem?.problemId === run.problemId && problem?.version === run.version && prompt !== snapshotDraft" class="help">
+                      {{ t('当前草稿有改动，本次运行仍使用冻结的请求。', 'The draft has changed. This run uses the frozen request.') }}
+                    </p>
+                    <DirectRunSection v-if="run.mode === 'DIRECT'" :run="run" :selected-mode="mode" :busy="busy" :error="error"
+                      :stage="stage" :seconds="seconds" :unsaved="!!pending" :text="directText" :failure="lastFailure"
+                      @stop="stop" @retry-save="action(save)" @use-manual="setMode('D0')" />
+                    <ManualRunSection v-if="run.mode === 'D0' && run.status === 'PENDING'" v-model:confirmed="confirmed"
+                      :raw="raw" :busy="busy" @copy-request="copyText(requestJson, () => t('请求已复制。', 'Request copied.'))"
+                      @download="download" @import-file="importFile" @edit="edit" @grade="grade" />
+                    <template v-if="run.rawOutput !== null">
+                      <div class="section-heading">
+                        <h3>{{ t('模型原始正文', 'Original model output') }}</h3>
+                        <button type="button" :disabled="busy" @click="copyText(run.rawOutput, () => t('正文已复制。', 'Output copied.'))">{{ t('复制正文', 'Copy output') }}</button>
+                      </div>
+                      <pre id="graded-raw">{{ run.rawOutput }}</pre>
+                    </template>
+                    <p v-if="typeof run.score === 'number' && run.checks?.some(check => !['json', 'schema', 'format'].includes(check.id))" id="run-score" class="score">
+                      {{ t(`本用例得分 ${run.score} / 100`, `Case score ${run.score} / 100`) }}
+                    </p>
+                    <CheckList v-if="run.checks" :checks="run.checks" :names="runCheckNames" />
+                    <ReferencePanel v-if="run.references?.length" :matches="run.references" :names="runReferenceNames" />
+                  </template>
+
+                  <p v-if="!batch && !(run && hasPractice)" class="empty">{{ t('请先在上方写 Prompt 并点击运行。', 'Write a prompt above and run it.') }}</p>
+                </div>
+              </section>
+            </div>
+          </div>
+        </template>
+      </main>
+    </div>
+
+    <div v-if="settingsOpen" class="modal-backdrop" @click.self="closeSettings">
+      <div id="model-settings" class="modal" role="dialog" aria-modal="true" aria-labelledby="connection-title">
+        <ModelSettings :store="store" :transport="transport" @saved="syncConnection" @close="closeSettings" />
       </div>
     </div>
-    </template>
-  </main>
-  <footer class="site-footer">
-    <a href="#privacy">{{ t('隐私政策', 'Privacy') }}</a>
-    <a href="#terms">{{ t('服务条款', 'Terms') }}</a>
-  </footer>
+    <div v-if="accountMode && prefsOpen && profile" class="modal-backdrop" @click.self="prefsOpen = false">
+      <div id="settings-panel" class="modal" role="dialog" aria-modal="true">
+        <SettingsPanel @saved="onPrefsSaved" @close="prefsOpen = false" @deleted="onAccountDeleted" />
+      </div>
+    </div>
+  </div>
 </template>
-
-<style>
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: var(--color-page);
-  color: var(--color-ink);
-  font: var(--font-size-body) / var(--line-height-base) var(--font-family-base);
-}
-.site-header { background: var(--color-card); border-bottom: 1px solid var(--color-muted); }
-.site-header div { max-width: var(--content-width); margin: auto; padding: var(--space-3) var(--space-5); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.brand { font-weight: var(--font-weight-title); color: var(--color-primary); }
-main { max-width: var(--content-width); margin: auto; padding: var(--space-6) var(--space-5); }
-h1 { margin: 0 0 var(--space-5); font-size: var(--font-size-title); line-height: var(--line-height-title); letter-spacing: var(--tracking-title); }
-h2 { margin: 0 0 var(--space-3); font-size: var(--font-size-heading); letter-spacing: var(--tracking-tight); }
-h3 { margin: var(--space-5) 0 var(--space-2); font-size: var(--font-size-control); }
-p { margin: 0 0 var(--space-3); }
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: var(--space-5); align-items: start; }
-.activity { display: grid; gap: var(--space-4); min-width: 0; }
-.panel { background: var(--color-card); padding: var(--space-5); border: 1px solid var(--color-muted); border-radius: var(--radius-list); box-shadow: var(--shadow-card); min-width: 0; }
-.case-text, pre { margin: 0 0 var(--space-3); padding: var(--space-3); border-radius: var(--radius-control); background: var(--color-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
-.meta, .help { color: var(--color-muted-ink); font-size: var(--font-size-message); overflow-wrap: anywhere; }
-textarea { display: block; width: 100%; resize: vertical; padding: var(--space-3); border: 1px solid var(--color-line); border-radius: var(--radius-control); font: inherit; color: inherit; background: var(--color-field); }
-details { margin: var(--space-3) 0; }
-.site-footer { max-width: var(--content-width); margin: auto; padding: var(--space-4) var(--space-5) var(--space-6); display: flex; gap: var(--space-4); font-size: var(--font-size-message); }
-.site-footer a { color: var(--color-muted-ink); }
-summary { cursor: pointer; color: var(--color-primary); }
-details pre { margin-top: var(--space-2); }
-.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
-.run-options { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-2) 0 var(--space-3); padding: var(--space-1); background: var(--color-secondary); border: 1px solid var(--color-muted); border-radius: var(--radius-list); }
-.run-options button { background: transparent; border-color: transparent; color: var(--color-muted-ink); }
-.run-options button[aria-pressed='true'] { background: var(--color-card); color: var(--color-ink); font-weight: var(--font-weight-medium); box-shadow: var(--shadow-card); }
-.actions.export { justify-content: flex-start; margin-bottom: var(--space-4); }
-button { font: inherit; cursor: pointer; color: inherit; background: var(--color-field); padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line); border-radius: var(--radius-control); }
-button.primary { color: var(--color-on-primary); background: var(--color-primary); border-color: var(--color-primary); font-weight: var(--font-weight-medium); }
-button.primary:enabled:active { background: var(--color-primary-pressed); }
-button:disabled { color: var(--color-disabled-ink); cursor: default; }
-button.primary:disabled { color: var(--color-on-primary-disabled); background: var(--color-primary-disabled); border-color: var(--color-primary-disabled); }
-button:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, input:focus-visible { outline: var(--focus-ring-width) solid var(--color-primary); outline-offset: var(--focus-ring-offset); }
-input[type='checkbox'] { accent-color: var(--color-primary); }
-@media (prefers-reduced-motion: no-preference) {
-  button { transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
-  button:enabled:active { transform: scale(var(--scale-pressed)); }
-}
-.mode { color: var(--color-primary); background: var(--color-success-surface); padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); font-size: var(--font-size-message); font-weight: var(--font-weight-medium); }
-#run-status[data-symbol]::before { content: attr(data-symbol) ' '; }
-#run-status:not(.passed) { color: var(--color-secondary-ink); background: var(--color-secondary); }
-#run-status.failed { color: var(--color-error-text); background: var(--color-error-surface); }
-.section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
-.field-error, .feedback.error { color: var(--color-error-text); }
-.feedback { border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); background: var(--color-card); }
-.feedback.error { background: var(--color-error-surface); }
-.checks li:not(.field-error):not(.warning) span { color: var(--color-success-text); }
-.checks li.warning span { color: var(--color-warning-text); }
-.score { font-weight: var(--font-weight-title); }
-.confirm, .output-label { display: block; margin: var(--space-2) 0; }
-input[type='file'] { max-width: 100%; }
-.checks { list-style: none; padding: 0; margin: 0; }
-.checks li { display: grid; grid-template-columns: var(--check-label-width) minmax(0, 1fr); gap: var(--space-2); border-top: 1px solid var(--color-muted); padding: var(--space-2) 0; }
-pre { max-width: 100%; overflow-x: auto; }
-/* 窄屏断点 768px（48rem）：与 tokens.css 注释及 app/useNarrow.ts 保持一致。 */
-@media (max-width: 48rem) {
-  main { padding: var(--space-5) var(--space-4); }
-  .site-header div { flex-wrap: wrap; padding: var(--space-3) var(--space-4); }
-  .workspace { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-  .panel { padding: var(--space-4); }
-  .actions { justify-content: flex-start; }
-}
-</style>

@@ -29,6 +29,8 @@ export function usePractice() {
   const model = useConnection()
   const feedback = useFeedback()
   const problems = ref<ProblemSummary[]>([])
+  // 'list' 为题库首页，'problem' 为做题页；URL 里有 problem / run 参数时直接进入做题页。
+  const view = ref<'list' | 'problem'>('list')
   const problem = ref<Problem>()
   const runCase = ref<ProblemCase>()
   const runGrading = computed(() => runCase.value?.grading)
@@ -230,9 +232,13 @@ export function usePractice() {
       const runId = url.searchParams.get('run')
       const [list, restored] = await Promise.all([readProblems(getLocale()), runId ? readRun(runId) : undefined])
       problems.value = list.items
-      const id = restored?.problemId ?? url.searchParams.get('problem') ?? problems.value[0]?.problemId
-      if (!id) throw new Error(t('没有可用题目。', 'No problems available.'))
+      const id = restored?.problemId ?? url.searchParams.get('problem')
+      if (!id) {
+        view.value = 'list'
+        return
+      }
       const data = await readProblem(id, getLocale(), restored?.version)
+      view.value = 'problem'
       await displayProblem(data, restored?.caseId)
       if (restored) {
         run.value = restored
@@ -255,6 +261,7 @@ export function usePractice() {
       const restored = await readRun(runId)
       const data = await readProblem(restored.problemId, getLocale(), restored.version)
       await displayProblem(data, restored.caseId)
+      view.value = 'problem'
       run.value = restored
       runCase.value = data.cases.find(item => item.caseId === restored.caseId)
       mode.value = restored.mode
@@ -269,22 +276,43 @@ export function usePractice() {
     }
   }
 
+  function setProblemUrl(id: string) {
+    const url = new URL(location.href)
+    url.searchParams.set('problem', id)
+    url.searchParams.delete('run')
+    history.replaceState(null, '', url)
+  }
+
   async function selectProblem(id: string) {
-    if (loading.value || (id === problem.value?.problemId && !historical.value)) return
+    if (loading.value) return
+    if (id === problem.value?.problemId && !historical.value) {
+      view.value = 'problem'
+      setProblemUrl(id)
+      return
+    }
     loading.value = true
     feedback.clear()
     try {
       await displayProblem(await readProblem(id, getLocale()))
       batch.value = undefined
-      const url = new URL(location.href)
-      url.searchParams.set('problem', id)
-      url.searchParams.delete('run')
-      history.replaceState(null, '', url)
+      view.value = 'problem'
+      setProblemUrl(id)
     } catch (err) {
       feedback.errorText.value = () => errorMessage(err)
     } finally {
       loading.value = false
     }
+  }
+
+  /** 返回题库首页；草稿已保存，不影响题目内容。 */
+  function showList() {
+    if (loading.value) return
+    feedback.clear()
+    view.value = 'list'
+    const url = new URL(location.href)
+    url.searchParams.delete('problem')
+    url.searchParams.delete('run')
+    history.replaceState(null, '', url)
   }
 
   function selectCase(id: string) {
@@ -500,9 +528,9 @@ export function usePractice() {
 
   return {
     model, feedback, direct, manual,
-    problems, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
+    problems, view, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
     accountMode, profile, authRequired, conflict, draftSaving, historyRevision, progress, batch,
-    load, selectProblem, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download,
+    load, selectProblem, showList, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download,
     openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
   }
 }
