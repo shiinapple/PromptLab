@@ -103,7 +103,7 @@
 /* 断点：窄屏 768px（48rem），与 app/useNarrow.ts 保持一致 */
 @media (max-width: 48rem) {
   .frame { flex-direction: column; height: auto; }
-  .side { width: 100%; max-height: 40vh; }
+  .side { position: static; width: 100%; height: auto; max-height: 40vh; }
   .split { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto auto auto; height: auto !important; }
   .split > .gutter-v { display: none; }
   .rcol { height: auto; }

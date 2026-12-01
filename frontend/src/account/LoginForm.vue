@@ -8,7 +8,7 @@ import './account-form.css'
 
 type Mode = 'login' | 'register' | 'forgot'
 
-const emit = defineEmits<{ 'signed-in': [] }>()
+const emit = defineEmits<{ 'signed-in': [registered: boolean] }>()
 const email = ref('')
 const password = ref('')
 const mode = ref<Mode>('login')
@@ -29,8 +29,8 @@ function setMode(next: Mode) {
 
 /** 每种模式对应的提交动作；登录和注册成功后通知外层进入练习。 */
 const actions: Record<Mode, () => Promise<void>> = {
-  login: async () => { await login(email.value.trim(), password.value); emit('signed-in') },
-  register: async () => { await register(email.value.trim(), password.value); emit('signed-in') },
+  login: async () => { await login(email.value.trim(), password.value); emit('signed-in', false) },
+  register: async () => { await register(email.value.trim(), password.value); emit('signed-in', true) },
   forgot: async () => {
     await forgotPassword(email.value.trim())
     notice.value = t('如果该邮箱已注册，重置链接已发出。', 'If this email is registered, a reset link is on its way.')

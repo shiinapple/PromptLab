@@ -1,6 +1,6 @@
 /** 练习页的总编排：加载题目与草稿、选择用例、创建运行（直连 / 手动 / 运行全部用例）、账号状态与进度。 */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ApiError, errorMessage, authListeners, createRun, readProblem, readProblems, readRun, readProgress, type ProblemCase, type ProblemProgress, type Problem, type ProblemSummary, type Run, type RunMode } from './api'
+import { ApiError, errorMessage, authListeners, createRun, submitResult, readProblem, readProblems, readRun, readProgress, type ProblemCase, type ProblemProgress, type Problem, type ProblemSummary, type Run, type RunMode } from './api'
 import { detectAccountMode, logout as endSession, me, readDraft, readSettings, saveLocale, writeDraft, type Profile } from './account'
 import { makeRequest } from './d0'
 import { assembleMessages } from './messages'
@@ -11,6 +11,7 @@ import { useDirectRun } from './useDirectRun'
 import { useManualRun } from './useManualRun'
 import { useConnection } from '../model/useConnection'
 import { validModel } from '../model/connection'
+import { parseOutputs, runCommand, type ManualRequest } from './manualCommand'
 import { getLocale, setLocale, t, urlPinsLocale, type Locale } from '../i18n/locale'
 
 /** 草稿在服务端的冲突信息：保留本地文本，等待用户选择采用哪一方。 */
@@ -19,7 +20,7 @@ export type DraftConflict = { problemId: string; version: number; caseId: string
 /** 一次练习：读题、编辑草稿、冻结运行，再交给直连或手动流程。 */
 export type BatchItem = {
   caseId: string
-  state: 'waiting' | 'running' | 'done' | 'failed' | 'skipped'
+  state: 'waiting' | 'running' | 'pending' | 'done' | 'failed' | 'skipped'
   runId?: string
   verdict?: Run['verdict']
   score?: number
@@ -59,6 +60,11 @@ export function usePractice() {
   const progress = ref<ProblemProgress[]>([])
   // 一次“运行全部用例”的逐个结果；只在当前页面保留。
   const batch = ref<BatchItem[]>()
+  // 手动运行全部用例：每个用例一条待判题运行；用户在自己的终端里跑命令，再把全部输出粘贴回来一次判题。
+  const manualBatch = ref<ManualRequest[]>()
+  const manualPasted = ref('')
+  const manualError = ref<string | null>(null)
+  const manualCommand = computed(() => (manualBatch.value ? runCommand(manualBatch.value) : ''))
   let batchStopped = false
   const revisions = new Map<string, number>()
   const saved = new Map<string, string>()
@@ -295,6 +301,7 @@ export function usePractice() {
     try {
       await displayProblem(await readProblem(id, getLocale()))
       batch.value = undefined
+      manualBatch.value = undefined
       view.value = 'problem'
       setProblemUrl(id)
     } catch (err) {
@@ -488,6 +495,7 @@ export function usePractice() {
     const selected = problem.value
     const text = prompt.value
     const profileNow = model.connection.value
+    if (mode.value === 'D0') return createManualBatch(selected, text)
     if (mode.value !== 'DIRECT' || !profileNow || !validModel(profileNow.model) || settingsOpen.value) return
     batchStopped = false
     batch.value = selected.cases.map(item => ({ caseId: item.caseId, state: 'waiting' }))
@@ -511,6 +519,52 @@ export function usePractice() {
     batch.value = batch.value?.map(item => item.state === 'waiting' ? { ...item, state: 'skipped' } : item)
   }
 
+  /** 手动：为每个公开用例各冻结一条 D0 运行，生成一条终端命令；输出由用户粘贴回来后再判题。 */
+  async function createManualBatch(selected: Problem, text: string) {
+    manualBatch.value = undefined
+    manualPasted.value = ''
+    manualError.value = null
+    batch.value = selected.cases.map(item => ({ caseId: item.caseId, state: 'waiting' }))
+    await feedback.action(async () => {
+      const requests: ManualRequest[] = []
+      for (const [index, item] of selected.cases.entries()) {
+        selectedCaseId.value = item.caseId
+        const frozen = await freezeRun(selected, item.caseId, text, 'D0')
+        requests.push({ caseId: item.caseId, runId: frozen.runId, request: makeRequest(frozen.messages) })
+        update(index, { runId: frozen.runId, state: 'pending' })
+      }
+      manualBatch.value = requests
+      feedback.noticeText.value = () => t(`已建立 ${requests.length} 个用例的运行，复制命令到终端运行。`,
+        `Created runs for ${requests.length} cases. Copy the command into your terminal.`)
+    })
+  }
+
+  /** 粘贴的是终端打印的 JSON：按 runId 逐个提交判题，结果回填批次。 */
+  async function gradeManualBatch() {
+    const requests = manualBatch.value
+    if (!requests || feedback.busy.value) return
+    manualError.value = null
+    let outputs: Map<string, string>
+    try {
+      outputs = parseOutputs(manualPasted.value, requests.map(item => item.runId))
+      for (const output of outputs.values()) model.guardKey(output)
+    } catch (err) {
+      manualError.value = (err as Error).message
+      return
+    }
+    await feedback.action(async () => {
+      for (const [index, item] of requests.entries()) {
+        const graded = await submitResult(item.runId, { status: 'COMPLETED', rawOutput: outputs.get(item.runId)! })
+        run.value = graded
+        runCase.value = problem.value?.cases.find(entry => entry.caseId === graded.caseId)
+        update(index, { state: 'done', verdict: graded.verdict ?? undefined, score: graded.score ?? undefined })
+      }
+      manualBatch.value = undefined
+      manualPasted.value = ''
+      historyRevision.value++
+    })
+  }
+
   function update(index: number, change: Partial<BatchItem>) {
     if (!batch.value) return
     batch.value = batch.value.map((item, at) => at === index ? { ...item, ...change } : item)
@@ -530,7 +584,7 @@ export function usePractice() {
     model, feedback, direct, manual,
     problems, view, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
     accountMode, profile, authRequired, conflict, draftSaving, historyRevision, progress, batch,
-    load, selectProblem, showList, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download,
+    load, selectProblem, showList, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download, manualBatch, manualPasted, manualError, manualCommand, gradeManualBatch,
     openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
   }
 }

@@ -230,9 +230,11 @@ async function verifyLocale(browser, mock, origin) {
 }
 
 async function verifyGuide(browser, mock, raw, origin) {
-  assert.equal(await browser.page(text('.guide h2')), '开始练习')
-  assert.equal(await browser.page(`!!${button('配置模型直连')}`), true)
-  await browser.clickText('使用手动运行')
+  assert.equal(await browser.page(text('.guide h2')), '欢迎，先选一种运行方式')
+  assert.deepEqual(await browser.page("[...document.querySelectorAll('.guide .path strong')].map(el => el.textContent.trim())"), ['配置模型直连', '使用手动运行'])
+  await browser.page("[...document.querySelectorAll('.guide .path')].find(el => el.textContent.includes('使用手动运行')).click()")
+  await browser.waitFor("document.querySelector('.guide h2')?.textContent === '手动运行'", 'manual guide step')
+  await browser.clickText('开始新手教程')
   await startD0(browser, '新建运行')
   await status(browser, '等待导入')
   await browser.cdp('Page.bringToFront')
@@ -253,7 +255,7 @@ async function verifyGuide(browser, mock, raw, origin) {
   await status(browser, '通过')
   assert.equal(await browser.page("document.querySelector('.guide')"), null)
   await browser.clickText('查看引导')
-  assert.equal(await browser.page(text('.guide h2')), '开始练习')
+  assert.equal(await browser.page(text('.guide h2')), '欢迎，先选一种运行方式')
   await browser.clickText('关闭引导')
 
   await configure(browser, mock)
@@ -292,10 +294,14 @@ async function verifyResponsive(browser, app) {
     await viewport(browser, width, height)
     await browser.go(app)
     await browser.waitFor("document.querySelector('#prompt') && document.querySelector('#history-heading')", 'workspace and history loaded')
+    // 引导是居中的窗口，会挡住页面：先打开检查它没有横向溢出，再关闭。
     await browser.clickText('查看引导')
+    assert.ok(await browser.page(`${node('.guide')}?.getClientRects().length > 0`), '.guide')
+    await noOverflow(browser, `${width}px .guide`)
+    await browser.clickText('关闭引导')
     // 练习记录在题目面板的第二个标签里，先切过去确认可见，再切回题目描述。
     await browser.clickText('练习记录')
-    for (const part of ['nav', '.guide', '#history-heading']) {
+    for (const part of ['nav', '#history-heading']) {
       assert.ok(await browser.page(`${node(part)}?.getClientRects().length > 0`), part)
       await noOverflow(browser, `${width}px ${part}`)
     }
@@ -313,7 +319,6 @@ async function verifyResponsive(browser, app) {
       await inViewport(browser, button('English'))
       await chooseLocale(browser, 'en')
     }
-    await browser.clickText(mobile ? 'Close guide' : '关闭引导')
     await browser.clickText(mobile ? 'Manual run' : '手动运行')
     const create = button(mobile ? 'Create run' : '创建运行')
     await inViewport(browser, create)

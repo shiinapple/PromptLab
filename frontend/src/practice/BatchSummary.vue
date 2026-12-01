@@ -14,6 +14,7 @@ function stateText(item: BatchItem): string {
   switch (item.state) {
     case 'waiting': return t('等待中', 'Waiting')
     case 'running': return t('运行中…', 'Running…')
+    case 'pending': return t('等待导入', 'Awaiting import')
     case 'skipped': return t('未运行', 'Not run')
     case 'failed': return t('执行失败', 'Request failed')
     default: return statusTitle(item.verdict ?? 'COMPLETED')
