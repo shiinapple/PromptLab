@@ -30,6 +30,10 @@ import cn.shiinapple.promptpractice.problem.ProblemCatalog;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * Run lifecycle: freeze a snapshot and create a PENDING run, accept exactly one terminal result, judge it and store
+ * verdict, checks, score and reference comparison atomically. Also registers the local practice subject in local mode.
+ */
 @Service
 public class PracticeRuns implements ApplicationRunner {
     static final JsonMapper JSON = JsonMapper.builder().build();

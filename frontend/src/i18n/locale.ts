@@ -1,3 +1,4 @@
+/** 界面语言：当前语言状态、切换与持久化，以及内联双语文案函数 t()。 */
 import { createI18n } from 'vue-i18n'
 
 export type Locale = 'zh-CN' | 'en'

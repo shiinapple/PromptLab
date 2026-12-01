@@ -15,6 +15,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+/**
+ * Maps expected exceptions to problem+json responses.
+ */
 @RestControllerAdvice
 class ApiErrors {
     @ExceptionHandler(ProblemPackages.UnknownProblem.class)

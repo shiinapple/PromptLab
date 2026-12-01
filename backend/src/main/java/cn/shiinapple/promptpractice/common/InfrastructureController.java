@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Health check and the uniform problem+json error page.
+ */
 @RestController
 class InfrastructureController implements ErrorController {
     private static final Logger log = LoggerFactory.getLogger(InfrastructureController.class);

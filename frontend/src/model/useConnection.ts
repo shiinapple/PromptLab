@@ -1,3 +1,4 @@
+/** 组合函数：在页面里管理当前模型连接与凭据。 */
 import { shallowRef } from 'vue'
 import { browserStorage, ConnectionStore, validModel } from './connection'
 import { DirectTransport, ModelError } from './direct'

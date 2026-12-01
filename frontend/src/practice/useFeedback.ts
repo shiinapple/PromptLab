@@ -1,3 +1,4 @@
+/** 页面级的忙碌状态、错误与提示，以及把异步操作包装成统一反馈的 action()。 */
 import { computed, ref, shallowRef } from 'vue'
 import { errorMessage } from './api'
 

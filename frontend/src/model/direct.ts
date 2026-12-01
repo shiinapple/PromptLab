@@ -1,3 +1,4 @@
+/** 浏览器直连模型：普通响应与 SSE 流式解析、取消与错误归类。 */
 import { createParser } from 'eventsource-parser'
 import { checkOutput, completionText, isRecord, makeRequest, MAX_FILE_BYTES, MAX_OUTPUT_BYTES, TruncatedCompletion } from '../practice/d0.ts'
 import type { Message } from '../practice/messages'

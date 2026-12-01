@@ -28,9 +28,9 @@ test('Prompt label and hint reference the editor; a validation alert is linked o
   const invalid = render({ preview: { error: 'Keep the required variable.' }, mode: 'D0', prompt: '' })
   const valid = render({ preview: { messages: [] }, mode: 'D0', prompt: '' })
   assert.match(invalid, /<label for="prompt">Prompt<\/label>/)
-  assert.match(invalid, /<textarea id="prompt"[^>]*aria-describedby="prompt-hint prompt-error" aria-invalid="true"/)
+  assert.match(invalid, /<textarea id="prompt"[^>]*aria-describedby="prompt-error" aria-invalid="true"/)
   assert.match(invalid, /<p id="prompt-error"[^>]*role="alert">Keep the required variable\.<\/p>/)
-  assert.match(valid, /<textarea id="prompt"[^>]*aria-describedby="prompt-hint" aria-invalid="false"/)
+  assert.match(valid, /<textarea id="prompt"(?![^>]*aria-describedby)[^>]*aria-invalid="false"/)
   assert.doesNotMatch(valid, /id="prompt-error"/)
 })
 

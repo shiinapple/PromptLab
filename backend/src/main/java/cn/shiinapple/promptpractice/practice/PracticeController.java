@@ -33,6 +33,9 @@ import static cn.shiinapple.promptpractice.practice.ApiInput.*;
 import cn.shiinapple.promptpractice.problem.CheckLabels;
 import cn.shiinapple.promptpractice.problem.ProblemCatalog;
 
+/**
+ * REST endpoints for the practice page: problem list and detail, creating runs and submitting their results.
+ */
 @RestController
 public class PracticeController {
     private static final String CSRF = "X-Practice-CSRF";

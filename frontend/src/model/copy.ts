@@ -1,3 +1,4 @@
+/** 模型直连相关的双语文案。 */
 import { ModelError } from './direct.ts'
 import { t } from '../i18n/locale.ts'
 

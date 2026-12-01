@@ -9,6 +9,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;
 
+/**
+ * Runs a write transaction that takes the SQLite write lock up front and maps lock timeouts to HTTP 503.
+ */
 public final class SqliteWrites {
     private final TransactionTemplate transactions;
     private final JdbcClient jdbc;

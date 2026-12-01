@@ -1,3 +1,4 @@
+/** 连接失败时给用户的排查建议。 */
 import { ModelError } from './direct.ts'
 import { t } from '../i18n/locale.ts'
 

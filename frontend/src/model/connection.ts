@@ -1,3 +1,4 @@
+/** 模型连接配置：Base URL、Model ID 的校验与保存；API Key 默认只在内存。 */
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 export function normalizeBase(input: string, platformOrigin: string): string {

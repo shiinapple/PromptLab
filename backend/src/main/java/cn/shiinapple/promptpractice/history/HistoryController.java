@@ -17,6 +17,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * REST endpoints for run history and the archive (submissions) of the current account.
+ */
 @RestController
 class HistoryController {
     private final HistoryStore store;

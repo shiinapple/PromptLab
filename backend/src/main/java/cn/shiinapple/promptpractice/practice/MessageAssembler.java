@@ -9,6 +9,9 @@ import java.util.regex.Pattern;
 
 import tools.jackson.databind.JsonNode;
 
+/**
+ * Builds the chat messages for a run from the problem template, the case variables and the user's editable slot.
+ */
 public final class MessageAssembler {
     private static final Pattern TOKEN = Pattern.compile(Pattern.quote("\\\\") + "|"
             + Pattern.quote("\\{{") + "|\\{\\{([A-Za-z][A-Za-z0-9_]*)}}");
