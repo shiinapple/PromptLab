@@ -91,7 +91,6 @@ public class PracticeRuns implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        var packs = catalog.loadReleasedVersions();
         write.execute(() -> {
             long now = clock.millis();
             if (localOwner != null) {
@@ -102,30 +101,6 @@ public class PracticeRuns implements ApplicationRunner {
                         FROM users WHERE id = :owner
                         """).param("owner", localOwner).query(Boolean.class).single();
                 if (!fixture) throw new IllegalStateException("The local subject must be a credential-free fixture");
-            }
-            var registered = jdbc.sql("SELECT problem_id, version, content_hash FROM problem_versions")
-                    .query((row, index) -> new RegisteredVersion(row.getString(1), row.getInt(2), row.getString(3)))
-                    .list();
-            for (var version : registered) {
-                if (packs.stream().noneMatch(pack -> version.id().equals(pack.problemId())
-                        && version.version() == pack.version() && version.hash().equals(pack.contentHash()))) {
-                    throw new IllegalStateException("Previously registered problem version is unavailable or changed");
-                }
-            }
-            for (var pack : packs) {
-                jdbc.sql("""
-                        INSERT INTO problem_versions(problem_id, version, content_hash, published_at)
-                        VALUES (:id, :version, :hash, :now) ON CONFLICT DO NOTHING
-                        """).param("id", pack.problemId()).param("version", pack.version())
-                        .param("hash", pack.contentHash()).param("now", now).update();
-                String hash = jdbc.sql("SELECT content_hash FROM problem_versions WHERE problem_id = :id AND version = :version")
-                        .param("id", pack.problemId()).param("version", pack.version()).query(String.class).single();
-                if (!hash.equals(pack.contentHash())) throw new IllegalStateException("Published problem bytes changed");
-                for (var problemCase : pack.cases()) {
-                    jdbc.sql("INSERT INTO problem_cases VALUES (:id, :version, :caseId) ON CONFLICT DO NOTHING")
-                            .param("id", pack.problemId()).param("version", pack.version())
-                            .param("caseId", problemCase.caseId()).update();
-                }
             }
             return null;
         });
@@ -276,7 +251,6 @@ public class PracticeRuns implements ApplicationRunner {
         }
     }
 
-    private record RegisteredVersion(String id, int version, String hash) {}
 
     record Create(String problemId, int version, String caseId, String mode, Map<String, String> slots) {
     }

@@ -19,7 +19,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.core.io.Resource;
 
-class ProblemCatalogTest {
+class ProblemPackagesTest {
     private static final String PACK = "classpath:/content/problems/002/v1/";
     private static final String OBJECT_SCHEMA = """
             {
@@ -30,7 +30,7 @@ class ProblemCatalogTest {
 
     @Test
     void preservesThePublished002Version1ContentHash() {
-        var pack = new ProblemCatalog(new DefaultResourceLoader()).loadVersion("002", 1);
+        var pack = new ProblemPackages(new DefaultResourceLoader()).loadVersion("002", 1);
 
         assertThat(pack.contentHash())
                 .isEqualTo("5cfa92e677ba4b90b12493b5a3c920c578b2b116521070721baf604d369f23c8");
@@ -38,7 +38,7 @@ class ProblemCatalogTest {
 
     @Test
     void loadsTheOriginalVersionAndCaseFromPackagedResources() {
-        var pack = new ProblemCatalog(new DefaultResourceLoader()).loadVersion("002", 1);
+        var pack = new ProblemPackages(new DefaultResourceLoader()).loadVersion("002", 1);
 
         assertThat(pack.problemId()).isEqualTo("002");
         assertThat(pack.version()).isEqualTo(1);
@@ -52,15 +52,15 @@ class ProblemCatalogTest {
 
     @Test
     void rejectsAProblemNotInTheReleaseManifest() {
-        var catalog = new ProblemCatalog(new DefaultResourceLoader());
+        var catalog = new ProblemPackages(new DefaultResourceLoader());
 
-        assertThatThrownBy(() -> catalog.loadPublished("009")).isInstanceOf(ProblemCatalog.UnknownProblem.class)
+        assertThatThrownBy(() -> catalog.loadPublished("009")).isInstanceOf(ProblemPackages.UnknownProblem.class)
                 .hasMessageContaining("release for 009");
     }
 
     @Test
     void readsPreviousVersionsAndRejectsGapsInTheReleaseHistory() {
-        var catalog = new ProblemCatalog(new DefaultResourceLoader() {
+        var catalog = new ProblemPackages(new DefaultResourceLoader() {
             @Override
             public Resource getResource(String location) {
                 if ("classpath:/content/problems/releases.json".equals(location)) {
@@ -81,8 +81,8 @@ class ProblemCatalogTest {
         var previous = catalog.readPublished("002", 1);
         assertThat(previous.publishedVersion()).isEqualTo(3);
         assertThat(previous.pack().version()).isEqualTo(1);
-        assertThatThrownBy(() -> catalog.readPublished("002", 2)).isInstanceOf(ProblemCatalog.UnknownProblem.class);
-        assertThatThrownBy(() -> catalog.readPublished("002", 4)).isInstanceOf(ProblemCatalog.UnknownProblem.class);
+        assertThatThrownBy(() -> catalog.readPublished("002", 2)).isInstanceOf(ProblemPackages.UnknownProblem.class);
+        assertThatThrownBy(() -> catalog.readPublished("002", 4)).isInstanceOf(ProblemPackages.UnknownProblem.class);
     }
 
     @Test
@@ -300,9 +300,9 @@ class ProblemCatalogTest {
 
     @Test
     void preservesManifestOrderAndRequiresDistinctCaseIds() {
-        var published = new ProblemCatalog(new DefaultResourceLoader()).loadPublished("002");
+        var published = new ProblemPackages(new DefaultResourceLoader()).loadPublished("002");
         assertThat(published.version()).isEqualTo(2);
-        assertThat(published.cases()).extracting(ProblemCatalog.ProblemCase::caseId)
+        assertThat(published.cases()).extracting(ProblemPackages.ProblemCase::caseId)
                 .containsExactly("case-1", "case-2");
         assertThat(published.findCase("case-2").variables().path("requirement").stringValue())
                 .contains("3 至 8", "2、3、4、7、8、9");
@@ -326,12 +326,12 @@ class ProblemCatalogTest {
                 """;
     }
 
-    private static ProblemCatalog withReplacement(String path, String json) {
+    private static ProblemPackages withReplacement(String path, String json) {
         return withReplacements(Map.of(path, json));
     }
 
-    private static ProblemCatalog withReplacements(Map<String, String> replacements) {
-        return new ProblemCatalog(new DefaultResourceLoader() {
+    private static ProblemPackages withReplacements(Map<String, String> replacements) {
+        return new ProblemPackages(new DefaultResourceLoader() {
             @Override
             public Resource getResource(String location) {
                 if (location.startsWith(PACK)) {
