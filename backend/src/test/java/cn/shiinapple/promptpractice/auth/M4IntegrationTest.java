@@ -659,6 +659,32 @@ class M4IntegrationTest {
         assertFalse(run.has("messages"));
     }
 
+    @Test
+    void reportsProgressPerProblemForTheCurrentAccountOnly() throws Exception {
+        var a = login(createUser());
+        var b = login(createUser());
+        String failed = newRun(a);
+        assertEquals("FORMAT_ERROR", complete(a, failed).body.path("verdict").asText());
+        String passed = newRun(a);
+        String raw = "{\"cases\":[{\"length\":5,\"expectedValid\":false},{\"length\":6,\"expectedValid\":true},"
+                + "{\"length\":7,\"expectedValid\":true},{\"length\":11,\"expectedValid\":true},"
+                + "{\"length\":12,\"expectedValid\":true},{\"length\":13,\"expectedValid\":false}]}";
+        assertEquals("PASSED", write("POST", "/api/runs/" + passed + "/result", a,
+                Map.of("status", "COMPLETED", "rawOutput", raw)).body.path("verdict").asText());
+
+        var mine = get("/api/progress", a).body.path("items");
+        JsonNode p002 = null;
+        for (JsonNode item : mine) if ("002".equals(item.path("problemId").asText())) p002 = item;
+        assertEquals(2, p002.path("version").asInt());
+        assertEquals(2, p002.path("casesTotal").asInt());
+        assertEquals(1, p002.path("casesPassed").asInt());
+        assertEquals(50, p002.path("score").asInt());
+        for (JsonNode item : get("/api/progress", b).body.path("items")) {
+            assertEquals(0, item.path("casesPassed").asInt());
+        }
+        assertEquals(401, send("GET", "/api/progress", null, null, null).status);
+    }
+
     private void ageTerminal(String run, Duration age) {
         long finished = System.currentTimeMillis() - age.toMillis();
         jdbc.sql("UPDATE runs SET created_at = ?, finished_at = ? WHERE id = ?")

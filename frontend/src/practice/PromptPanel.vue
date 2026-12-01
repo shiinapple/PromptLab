@@ -18,9 +18,11 @@ const props = defineProps<{
   busy: boolean
   historical: boolean
   settingsOpen: boolean
+  /** 当前题目的公开用例数；多于一个时可以一次运行全部。 */
+  caseCount?: number
   hasRun: boolean
 }>()
-defineEmits<{ restore: []; run: []; configure: []; 'update:mode': [value: RunMode] }>()
+defineEmits<{ restore: []; run: []; runAll: []; configure: []; 'update:mode': [value: RunMode] }>()
 const prompt = defineModel<string>({ required: true })
 const promptStyle = computed(() => {
   const prefs = effectivePrefs(props.editorPrefs ?? {})
@@ -60,6 +62,11 @@ const promptStyle = computed(() => {
         @click="$emit('run')">
         {{ mode === 'DIRECT' ? t('运行并判题', 'Run and grade')
           : hasRun ? t('新建运行', 'New run') : t('创建运行', 'Create run') }}
+      </button>
+      <button v-if="mode === 'DIRECT' && (caseCount ?? 0) > 1" id="run-all" type="button"
+        :disabled="historical || !!preview.error || busy || settingsOpen || !connection || !validModel(connection.model)"
+        :title="t(`依次调用模型 ${caseCount} 次`, `Calls the model ${caseCount} times`)" @click="$emit('runAll')">
+        {{ t(`运行全部 ${caseCount} 个用例`, `Run all ${caseCount} cases`) }}
       </button>
     </div>
   </section>

@@ -1,5 +1,5 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ApiError, errorMessage, authListeners, createRun, readProblem, readProblems, readRun, type ProblemCase, type Problem, type ProblemSummary, type Run, type RunMode } from './api'
+import { ApiError, errorMessage, authListeners, createRun, readProblem, readProblems, readRun, readProgress, type ProblemCase, type ProblemProgress, type Problem, type ProblemSummary, type Run, type RunMode } from './api'
 import { detectAccountMode, logout as endSession, me, readDraft, readSettings, saveLocale, writeDraft, type Profile } from './account'
 import { makeRequest } from './d0'
 import { assembleMessages } from './messages'
@@ -16,6 +16,14 @@ import { getLocale, setLocale, t, urlPinsLocale, type Locale } from '../i18n/loc
 export type DraftConflict = { problemId: string; version: number; caseId: string; text: string; serverRevision: number }
 
 /** 一次练习：读题、编辑草稿、冻结运行，再交给直连或手动流程。 */
+export type BatchItem = {
+  caseId: string
+  state: 'waiting' | 'running' | 'done' | 'failed' | 'skipped'
+  runId?: string
+  verdict?: Run['verdict']
+  score?: number
+}
+
 export function usePractice() {
   const model = useConnection()
   const feedback = useFeedback()
@@ -45,6 +53,10 @@ export function usePractice() {
   const conflict = ref<DraftConflict>()
   const draftSaving = ref(false)
   const historyRevision = ref(0)
+  const progress = ref<ProblemProgress[]>([])
+  // 一次“运行全部用例”的逐个结果；只在当前页面保留。
+  const batch = ref<BatchItem[]>()
+  let batchStopped = false
   const revisions = new Map<string, number>()
   const saved = new Map<string, string>()
   let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -262,6 +274,7 @@ export function usePractice() {
     feedback.clear()
     try {
       await displayProblem(await readProblem(id, getLocale()))
+      batch.value = undefined
       const url = new URL(location.href)
       url.searchParams.set('problem', id)
       url.searchParams.delete('run')
@@ -394,6 +407,8 @@ export function usePractice() {
     run.value = undefined
     prompt.value = ''
     conflict.value = undefined
+    progress.value = []
+    batch.value = undefined
     saved.clear()
     revisions.clear()
   }
@@ -433,6 +448,52 @@ export function usePractice() {
     }
   })
 
+  async function loadProgress() {
+    if (!accountMode.value || !profile.value) return
+    progress.value = (await readProgress().catch(() => ({ items: progress.value }))).items
+  }
+
+  watch([historyRevision, () => run.value?.status, () => profile.value?.userId], () => { void loadProgress() })
+
+  /** 用同一个 Prompt 依次直连运行当前题目的全部公开用例。每个用例都会单独调用一次模型。 */
+  async function runAllCases() {
+    if (loading.value || historical.value || !problem.value || !preview.value.messages || feedback.busy.value) return
+    const selected = problem.value
+    const text = prompt.value
+    const profileNow = model.connection.value
+    if (mode.value !== 'DIRECT' || !profileNow || !validModel(profileNow.model) || settingsOpen.value) return
+    batchStopped = false
+    batch.value = selected.cases.map(item => ({ caseId: item.caseId, state: 'waiting' }))
+    await feedback.action(async () => {
+      for (const [index, item] of selected.cases.entries()) {
+        if (batchStopped || problem.value !== selected) break
+        update(index, { state: 'running' })
+        selectedCaseId.value = item.caseId
+        const frozen = await freezeRun(selected, item.caseId, text, 'DIRECT')
+        if (frozen.status === 'PENDING') await direct.start(frozen, profileNow)
+        const done = run.value
+        update(index, {
+          runId: frozen.runId,
+          state: done?.status === 'COMPLETED' ? 'done' : 'failed',
+          verdict: done?.verdict ?? undefined,
+          score: done?.score ?? undefined,
+        })
+        if (done?.status === 'CANCELED') break
+      }
+    })
+    batch.value = batch.value?.map(item => item.state === 'waiting' ? { ...item, state: 'skipped' } : item)
+  }
+
+  function update(index: number, change: Partial<BatchItem>) {
+    if (!batch.value) return
+    batch.value = batch.value.map((item, at) => at === index ? { ...item, ...change } : item)
+  }
+
+  function stopBatch() {
+    batchStopped = true
+    direct.stop()
+  }
+
   onUnmounted(() => {
     authListeners.delete(onAuthRequired)
     if (saveTimer !== undefined) clearTimeout(saveTimer)
@@ -441,8 +502,8 @@ export function usePractice() {
   return {
     model, feedback, direct, manual,
     problems, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
-    accountMode, profile, authRequired, conflict, draftSaving, historyRevision,
-    load, selectProblem, selectCase, setMode, freeze, copyText, download,
+    accountMode, profile, authRequired, conflict, draftSaving, historyRevision, progress, batch,
+    load, selectProblem, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download,
     openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
   }
 }

@@ -12,7 +12,7 @@ function name(id: string): string {
 <template>
   <section class="references" aria-labelledby="references-title">
     <h3 id="references-title">{{ t('参考答案对比', 'Compare with reference answers') }}</h3>
-    <p class="help">{{ t('相似度只供参考，不影响判定。请对照原文自己判断哪里需要改。', 'Similarity is for reference only and does not affect the verdict. Compare the texts and decide what to change.') }}</p>
+    <p class="help">{{ t('相似度仅供参考，不影响判定。', 'Similarity is for reference only.') }}</p>
     <ul>
       <li v-for="match in matches" :key="match.id">
         <details>
