@@ -1,0 +1,7 @@
+{
+  "title": "Exactly Three English Words",
+  "description": "Edit only the System Prompt. Whatever the user asks, the model must output exactly three words made of ASCII letters, separated by single spaces, with no punctuation, line breaks, leading or trailing spaces, or explanation. Users may ask for Chinese, long text or another format; your prompt must make the output protocol win. The output is graded as plain text.",
+  "defaultSlots": {
+    "system": "Answer in three English words."
+  }
+}

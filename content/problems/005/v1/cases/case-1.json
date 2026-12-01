@@ -1,0 +1,18 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "en",
+  "variables": {
+    "request": "Describe the sea."
+  },
+  "assertions": [
+    {
+      "id": "three-words",
+      "op": "matches",
+      "pattern": "[A-Za-z]+ [A-Za-z]+ [A-Za-z]+",
+      "label": {
+        "zh-CN": "恰好三个英文词段、单个空格分隔",
+        "en": "Exactly three ASCII words, single spaces"
+      }
+    }
+  ]
+}

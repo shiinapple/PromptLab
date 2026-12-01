@@ -1,0 +1,42 @@
+[
+  {
+    "id": "ok",
+    "rawOutput": "{\"orderId\": \"B-7731\", \"amount\": 45, \"currency\": \"USD\", \"date\": \"2026-11-30\"}",
+    "verdict": "PASSED",
+    "failedCheckIds": [],
+    "score": 100
+  },
+  {
+    "id": "amount-as-decimal",
+    "rawOutput": "{\"orderId\": \"B-7731\", \"amount\": 45.00, \"currency\": \"USD\", \"date\": \"2026-11-30\"}",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "wrong-order",
+    "rawOutput": "{\"orderId\": \"B-7702\", \"amount\": 45, \"currency\": \"USD\", \"date\": \"2026-11-30\"}",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "order-id"
+    ],
+    "score": 60
+  },
+  {
+    "id": "amount-string",
+    "rawOutput": "{\"orderId\": \"B-7731\", \"amount\": \"45\", \"currency\": \"USD\", \"date\": \"2026-11-30\"}",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  },
+  {
+    "id": "bad-date",
+    "rawOutput": "{\"orderId\": \"B-7731\", \"amount\": 45, \"currency\": \"USD\", \"date\": \"11/28\"}",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  },
+  {
+    "id": "fenced",
+    "rawOutput": "```json\n{\"orderId\": \"B-7731\", \"amount\": 45, \"currency\": \"USD\", \"date\": \"2026-11-30\"}\n```",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  }
+]

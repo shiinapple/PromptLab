@@ -1,0 +1,37 @@
+{
+  "problemId": "007",
+  "version": 1,
+  "category": "development",
+  "difficulty": "basic",
+  "capability": "text",
+  "caseIds": [
+    "case-1",
+    "case-2"
+  ],
+  "slots": {
+    "system": {
+      "requiredVariables": []
+    }
+  },
+  "messages": [
+    {
+      "role": "system",
+      "parts": [
+        {
+          "type": "slot",
+          "name": "system"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "type": "caseVariable",
+          "name": "email"
+        }
+      ]
+    }
+  ],
+  "requestParamAllowlist": []
+}

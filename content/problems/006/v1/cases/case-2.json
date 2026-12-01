@@ -1,0 +1,30 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "ticket": "希望报表能支持按周汇总，不急，下个版本有就行。"
+  },
+  "assertions": [
+    {
+      "id": "category",
+      "op": "equals",
+      "path": "/category",
+      "expected": "feature",
+      "weight": 2,
+      "label": {
+        "zh-CN": "分类",
+        "en": "Category"
+      }
+    },
+    {
+      "id": "priority",
+      "op": "equals",
+      "path": "/priority",
+      "expected": "low",
+      "label": {
+        "zh-CN": "优先级",
+        "en": "Priority"
+      }
+    }
+  ]
+}

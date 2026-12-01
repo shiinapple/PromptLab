@@ -1,0 +1,30 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "ticket": "点击“导出”按钮后页面直接白屏，所有用户都无法导出报表，今天下午要交给客户。"
+  },
+  "assertions": [
+    {
+      "id": "category",
+      "op": "equals",
+      "path": "/category",
+      "expected": "bug",
+      "weight": 2,
+      "label": {
+        "zh-CN": "分类",
+        "en": "Category"
+      }
+    },
+    {
+      "id": "priority",
+      "op": "equals",
+      "path": "/priority",
+      "expected": "high",
+      "label": {
+        "zh-CN": "优先级",
+        "en": "Priority"
+      }
+    }
+  ]
+}

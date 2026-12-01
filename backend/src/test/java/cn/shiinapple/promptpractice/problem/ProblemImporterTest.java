@@ -56,14 +56,17 @@ class ProblemImporterTest {
         }
         assertThat(catalog.loadPublished()).extracting(ProblemPackages.ProblemPack::problemId,
                 ProblemPackages.ProblemPack::version).containsExactly(
-                org.assertj.core.groups.Tuple.tuple("001", 1), org.assertj.core.groups.Tuple.tuple("002", 2));
+                org.assertj.core.groups.Tuple.tuple("001", 1), org.assertj.core.groups.Tuple.tuple("002", 2),
+                org.assertj.core.groups.Tuple.tuple("004", 1), org.assertj.core.groups.Tuple.tuple("005", 1),
+                org.assertj.core.groups.Tuple.tuple("006", 1), org.assertj.core.groups.Tuple.tuple("007", 1),
+                org.assertj.core.groups.Tuple.tuple("008", 1));
     }
 
     @Test
     void reimportingTheSameContentIsANoOp() {
         var result = context.getBean(ProblemImporter.class).importDirectory(CONTENT);
         assertThat(result.added()).isZero();
-        assertThat(result.versions()).isEqualTo(3);
+        assertThat(result.versions()).isEqualTo(8);
     }
 
     @Test

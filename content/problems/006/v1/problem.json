@@ -1,0 +1,45 @@
+{
+  "problemId": "006",
+  "version": 1,
+  "category": "business",
+  "difficulty": "beginner",
+  "capability": "text",
+  "output": {
+    "mode": "json-lenient"
+  },
+  "caseIds": [
+    "case-1",
+    "case-2",
+    "case-3"
+  ],
+  "slots": {
+    "system": {
+      "requiredVariables": []
+    }
+  },
+  "messages": [
+    {
+      "role": "system",
+      "parts": [
+        {
+          "type": "slot",
+          "name": "system"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "type": "fixedText",
+          "text": "工单内容 / Ticket:\n"
+        },
+        {
+          "type": "caseVariable",
+          "name": "ticket"
+        }
+      ]
+    }
+  ],
+  "requestParamAllowlist": []
+}

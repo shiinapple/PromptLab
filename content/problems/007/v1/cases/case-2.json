@@ -1,0 +1,63 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "en",
+  "variables": {
+    "email": "Hi, order B-7731 was placed on 2026-11-30 for USD 45. The package arrived damaged. I also asked about order B-7702 last week, but that one is fine."
+  },
+  "assertions": [
+    {
+      "id": "order-id",
+      "op": "equals",
+      "path": "/orderId",
+      "expected": "B-7731",
+      "normalize": [
+        "trim"
+      ],
+      "weight": 2,
+      "label": {
+        "zh-CN": "订单号（只取有问题的那一单）",
+        "en": "Order ID (the order with the problem)"
+      }
+    },
+    {
+      "id": "amount",
+      "op": "equals",
+      "path": "/amount",
+      "expected": 45,
+      "label": {
+        "zh-CN": "金额",
+        "en": "Amount"
+      }
+    },
+    {
+      "id": "currency",
+      "op": "equals",
+      "path": "/currency",
+      "expected": "USD",
+      "label": {
+        "zh-CN": "币种",
+        "en": "Currency"
+      }
+    },
+    {
+      "id": "date",
+      "op": "equals",
+      "path": "/date",
+      "expected": "2026-11-30",
+      "label": {
+        "zh-CN": "下单日期",
+        "en": "Order date"
+      }
+    }
+  ],
+  "references": [
+    {
+      "id": "expected",
+      "label": {
+        "zh-CN": "标准答案",
+        "en": "Expected answer"
+      },
+      "output": "{\"orderId\": \"B-7731\", \"amount\": 45, \"currency\": \"USD\", \"date\": \"2026-11-30\"}"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "email": "您好，我在 11 月 28 日下的订单 A-20261128-0042 还没有发货。当时付了 128.50 元（人民币），麻烦帮忙查一下。另外上个月的订单 A-20261003-0007 已经收到了，谢谢。"
+  },
+  "assertions": [
+    {
+      "id": "order-id",
+      "op": "equals",
+      "path": "/orderId",
+      "expected": "A-20261128-0042",
+      "normalize": [
+        "trim"
+      ],
+      "weight": 2,
+      "label": {
+        "zh-CN": "订单号（只取有问题的那一单）",
+        "en": "Order ID (the order with the problem)"
+      }
+    },
+    {
+      "id": "amount",
+      "op": "equals",
+      "path": "/amount",
+      "expected": 128.5,
+      "label": {
+        "zh-CN": "金额",
+        "en": "Amount"
+      }
+    },
+    {
+      "id": "currency",
+      "op": "equals",
+      "path": "/currency",
+      "expected": "CNY",
+      "label": {
+        "zh-CN": "币种",
+        "en": "Currency"
+      }
+    },
+    {
+      "id": "date",
+      "op": "equals",
+      "path": "/date",
+      "expected": "2026-11-28",
+      "label": {
+        "zh-CN": "下单日期",
+        "en": "Order date"
+      }
+    }
+  ],
+  "references": [
+    {
+      "id": "expected",
+      "label": {
+        "zh-CN": "标准答案",
+        "en": "Expected answer"
+      },
+      "output": "{\"orderId\": \"A-20261128-0042\", \"amount\": 128.5, \"currency\": \"CNY\", \"date\": \"2026-11-28\"}"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "en",
+  "variables": {
+    "code": "G"
+  },
+  "assertions": [
+    {
+      "id": "exact",
+      "op": "equals",
+      "expected": "green",
+      "normalize": [
+        "trim"
+      ],
+      "label": {
+        "zh-CN": "颜色名完全一致",
+        "en": "Exact color name"
+      }
+    }
+  ]
+}
