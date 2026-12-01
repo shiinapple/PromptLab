@@ -342,6 +342,16 @@ async function verifyAccounts({ openContext, signIn, app }) {
   await alice.clickText('偏好设置')
   await alice.waitFor("document.querySelector('#settings-panel input[type=number]')?.value === '18'", 'saved font size shown after reload')
 
+  // 账号设置：昵称显示在顶栏；当前密码错误时改密码被拒绝。
+  await alice.change('#display-name', '爱丽丝')
+  await alice.clickText('保存昵称')
+  await alice.waitFor("document.querySelector('#name-form [role=status]')?.textContent.includes('昵称已保存')", 'nickname saved')
+  await alice.waitFor("document.querySelector('.account-mail')?.textContent === '爱丽丝'", 'nickname in topbar')
+  await alice.change('#current-password', 'definitely-wrong-password')
+  await alice.change('#new-password', 'another-long-password-1')
+  await alice.clickText('修改密码')
+  await alice.waitFor("document.querySelector('#password-form [role=alert]') !== null", 'wrong current password rejected')
+
   // 错误密码给出统一提示，不泄露账号是否存在。
   await bob.clickText('退出')
   await bob.waitFor("document.querySelector('#login-heading')?.textContent === '登录'", 'bob logged out')

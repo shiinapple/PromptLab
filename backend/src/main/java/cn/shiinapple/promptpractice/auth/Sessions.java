@@ -94,6 +94,12 @@ public class Sessions {
         }
     }
 
+    /** Signs the account out everywhere except the session that just changed its password. */
+    void revokeOthers(String id, HttpSession keep) {
+        var sessions = authenticated.get(id);
+        if (sessions != null) sessions.stream().filter(session -> session != keep).toList().forEach(Sessions::invalidate);
+    }
+
     void revoke(String id) {
         var sessions = authenticated.remove(id);
         if (sessions != null) sessions.forEach(Sessions::invalidate);

@@ -21,6 +21,9 @@
 | 邮件 | POST /api/auth/email/resend | 需登录，202；已验证或 60 秒内已发过则不再发送。 |
 | 邮件 | POST /api/auth/password/forgot | 匿名可调，正文 `{ email }`，始终 202，不暴露邮箱是否注册；同一账号 60 秒内最多一封。 |
 | 邮件 | POST /api/auth/password/reset | 匿名可调，正文 `{ token, password }`，成功 204 并撤销该账号全部会话（需重新登录），同时视为邮箱已验证；密码不合规 400 `INVALID_PASSWORD`（不消耗链接），链接无效 400 `TOKEN_INVALID`。 |
+| 账号资料 | PATCH /api/me | 正文 `{ displayName }`，去空白后最多 40 个字符，空串清除昵称；返回资料（含 `displayName`）；不合法 400 `INVALID_PROFILE`（迁移 V62 新增 `users.display_name`）。 |
+| 账号资料 | POST /api/me/password | 正文 `{ currentPassword, newPassword }`，成功 204，其他设备的会话被撤销、当前会话保留；当前密码错 401 `INVALID_CREDENTIALS`，新密码不合规 400 `INVALID_PROFILE`。 |
+| 账号资料 | POST /api/me/email | 正文 `{ email, password }`，需当前密码；邮箱被他人占用 409 `EMAIL_ALREADY_EXISTS`；成功后验证状态清零并作废旧验证令牌；邮件启用时向新地址发验证邮件，未启用时只改邮箱。 |
 
 邮件相关端点都校验 CSRF，按来源 IP 共享每分钟 10 次限频（429 `RATE_LIMITED`）；邮件未启用时返回 404 `MAIL_DISABLED`。链接为 `<public-url>/#verify=<token>` 或 `#reset=<token>`：令牌放在片段里，不进服务器和 Nginx 日志，前端读取后立即从地址栏移除。令牌 32 字节随机数，库里只存 SHA-256；验证链接 24 小时、重置链接 30 分钟有效，单次使用，新链接替换同类旧链接。
 

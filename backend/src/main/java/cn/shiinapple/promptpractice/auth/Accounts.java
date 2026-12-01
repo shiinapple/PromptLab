@@ -67,8 +67,8 @@ public class Accounts {
 
     Optional<Profile> active(String id) {
         return jdbc.sql("""
-                SELECT id, email_normalized, email_verified_at IS NOT NULL FROM users WHERE id = ? AND state = 'ACTIVE'
-                """).param(id).query((rs, row) -> new Profile(rs.getString(1), rs.getString(2), rs.getBoolean(3)))
+                SELECT id, email_normalized, email_verified_at IS NOT NULL, display_name FROM users WHERE id = ? AND state = 'ACTIVE'
+                """).param(id).query((rs, row) -> new Profile(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getString(4)))
                 .optional();
     }
 
@@ -94,7 +94,48 @@ public class Accounts {
         if (deleted == 0) throw new PracticeError(401, "AUTH_REQUIRED");
     }
 
-    record Profile(String userId, String email, boolean emailVerified) {
+    /** Display names are short, single-line text; empty clears the name. */
+    static final int NAME_LIMIT = 40;
+
+    /** Sets or clears the display name. Control characters and over-long names are rejected. */
+    void updateDisplayName(String id, String name) {
+        String trimmed = name == null ? "" : name.strip();
+        if (trimmed.codePointCount(0, trimmed.length()) > NAME_LIMIT || trimmed.chars().anyMatch(Character::isISOControl)) {
+            throw new PracticeError(400, "INVALID_PROFILE");
+        }
+        writes.execute(() -> jdbc.sql("UPDATE users SET display_name = ? WHERE id = ? AND state = 'ACTIVE'")
+                .params(trimmed.isEmpty() ? null : trimmed, id).update());
+    }
+
+    /** Replaces the password hash. The caller has already verified the current password. */
+    void changePassword(String id, CharSequence next) {
+        if (!validPassword(next)) throw new PracticeError(400, "INVALID_PROFILE");
+        String hash = passwords.encode(next);
+        writes.execute(() -> jdbc.sql("UPDATE users SET password_hash = ? WHERE id = ? AND state = 'ACTIVE'")
+                .params(hash, id).update());
+    }
+
+    /**
+     * Moves the account to a new address, which starts out unverified. Pending email tokens are dropped so a link
+     * sent to the old address cannot verify the new one.
+     */
+    void changeEmail(String id, String email) {
+        String normalized = normalizeEmail(email);
+        if (normalized.getBytes(StandardCharsets.UTF_8).length > 254 || !EMAIL.matcher(normalized).matches()) {
+            throw new PracticeError(400, "INVALID_PROFILE");
+        }
+        writes.execute(() -> {
+            boolean taken = jdbc.sql("SELECT 1 FROM users WHERE email_normalized = ? AND id <> ?")
+                    .params(normalized, id).query(Integer.class).optional().isPresent();
+            if (taken) throw new PracticeError(409, "EMAIL_ALREADY_EXISTS");
+            jdbc.sql("DELETE FROM email_tokens WHERE user_id = ?").param(id).update();
+            return jdbc.sql("""
+                    UPDATE users SET email_normalized = ?, email_verified_at = NULL WHERE id = ? AND state = 'ACTIVE'
+                    """).params(normalized, id).update();
+        });
+    }
+
+    record Profile(String userId, String email, boolean emailVerified, String displayName) {
         @Override
         public String toString() {
             return "Profile[redacted]";
