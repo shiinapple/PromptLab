@@ -14,6 +14,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
+/**
+ * 根据配置提供 {@link Mailer}：
+ * 关闭时给一个不会被调用的占位实现；开启时用 Spring 的 JavaMailSender（spring.mail.*）经 SMTP 发送。
+ * 换用其他发信方式（如 HTTP 邮件 API）时，只需替换这里返回的实现。
+ */
 @Configuration(proxyBeanMethods = false)
 class MailConfiguration {
     private static final Logger log = LoggerFactory.getLogger(MailConfiguration.class);

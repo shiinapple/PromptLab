@@ -1,22 +1,24 @@
 <script setup lang="ts">
+// 邮件相关的页面部分：
+// 1. 打开 #verify=<token> 链接时自动验证邮箱；
+// 2. 打开 #reset=<token> 链接时显示“设置新密码”表单；
+// 3. 已登录但邮箱未验证时，显示一行提示和“重新发送”。
 import { onMounted, ref } from 'vue'
 import { authOptions, resendVerification, resetPassword, verifyEmail, type Profile } from '../practice/account'
-import { errorMessage } from '../practice/api'
 import { t } from '../model/copy'
+import { useRequest } from './useRequest'
+import './account-form.css'
 
-/** 处理邮件里的 #verify= / #reset= 链接，并在已登录但未验证时提示重新发送。 */
 const props = defineProps<{ profile?: Profile }>()
 const emit = defineEmits<{ verified: []; 'password-reset': [] }>()
 
 const mailEnabled = ref(false)
 const resetToken = ref('')
 const password = ref('')
-const pending = ref(false)
-const error = ref('')
-const notice = ref('')
 const resent = ref(false)
+const { pending, error, notice, run } = useRequest()
 
-/** 读取并立即从地址栏移除链接里的令牌，避免留在历史记录或被分享出去。 */
+/** 读取地址栏里的邮件令牌，并立即从地址栏移除，避免留在历史记录或被分享出去。 */
 function takeLink(): { kind: 'verify' | 'reset'; token: string } | undefined {
   const match = /^#(verify|reset)=([A-Za-z0-9_-]{1,256})$/.exec(location.hash)
   if (!match) return undefined
@@ -31,50 +33,37 @@ onMounted(async () => {
   if (link?.kind === 'verify') {
     await run(async () => {
       await verifyEmail(link.token)
-      notice.value = t('邮箱已验证。', 'Your email is verified.')
+      notice.value = t('邮箱已验证', 'Email verified')
       emit('verified')
     })
   }
 })
 
-async function run(task: () => Promise<void>) {
-  pending.value = true
-  error.value = ''
-  notice.value = ''
-  try {
-    await task()
-  } catch (err) {
-    error.value = errorMessage(err)
-  } finally {
-    pending.value = false
-  }
-}
-
+/** 重置成功后服务端已撤销所有会话，外层据此回到登录界面。 */
 const submitReset = () => run(async () => {
   await resetPassword(resetToken.value, password.value)
   resetToken.value = ''
   password.value = ''
-  notice.value = t('密码已更新，所有设备已退出登录。请用新密码登录。', 'Password updated and every device signed out. Sign in with the new password.')
+  notice.value = t('密码已更新，请重新登录', 'Password updated. Sign in again.')
   emit('password-reset')
 })
 
 const resend = () => run(async () => {
   await resendVerification()
   resent.value = true
-  notice.value = t('验证邮件已发送，请查收（1 分钟内只会发送一封）。', 'Verification email sent. Check your inbox (at most one per minute).')
+  notice.value = t('验证邮件已发送', 'Verification email sent')
 })
 </script>
 
 <template>
-  <section v-if="resetToken" class="panel email-links" aria-labelledby="reset-heading">
+  <section v-if="resetToken" class="panel account-form" aria-labelledby="reset-heading">
     <h2 id="reset-heading">{{ t('设置新密码', 'Choose a new password') }}</h2>
     <form @submit.prevent="submitReset">
       <label class="field">
-        <span>{{ t('新密码', 'New password') }}</span>
+        <span>{{ t('新密码（至少 12 个字符）', 'New password (12+ characters)') }}</span>
         <input v-model="password" type="password" autocomplete="new-password" required minlength="12" maxlength="256" :disabled="pending">
-        <small class="hint">{{ t('至少 12 个字符。', 'At least 12 characters.') }}</small>
       </label>
-      <p v-if="error" class="feedback error" role="alert">{{ error }}</p>
+      <p v-if="error" class="account-feedback error" role="alert">{{ error }}</p>
       <div class="actions">
         <button class="primary" type="submit" :disabled="pending || password.length < 12">{{ t('更新密码', 'Update password') }}</button>
         <button type="button" :disabled="pending" @click="resetToken = ''">{{ t('取消', 'Cancel') }}</button>
@@ -82,23 +71,15 @@ const resend = () => run(async () => {
     </form>
   </section>
   <template v-else>
-    <p v-if="error" class="feedback error email-links" role="alert">{{ error }}</p>
-    <p v-if="notice" class="feedback email-links" role="status">{{ notice }}</p>
-    <p v-else-if="mailEnabled && props.profile && !props.profile.emailVerified && !resent" class="feedback email-links unverified" role="status">
-      {{ t('邮箱尚未验证。验证后才能可靠地找回密码。', 'Your email is not verified yet. Verify it so you can recover your password.') }}
-      <button type="button" class="link" :disabled="pending" @click="resend">{{ t('重新发送验证邮件', 'Resend verification email') }}</button>
+    <p v-if="error" class="account-feedback error banner" role="alert">{{ error }}</p>
+    <p v-if="notice" class="account-feedback banner" role="status">{{ notice }}</p>
+    <p v-else-if="mailEnabled && props.profile && !props.profile.emailVerified && !resent" class="account-feedback banner">
+      {{ t('邮箱未验证', 'Email not verified') }}
+      <button type="button" class="account-link" :disabled="pending" @click="resend">{{ t('重新发送', 'Resend') }}</button>
     </p>
   </template>
 </template>
 
 <style scoped>
-.email-links { max-width: 40rem; margin: var(--space-3) auto; }
-section.email-links { max-width: 22rem; margin: var(--space-6) auto; }
-.field { display: grid; gap: var(--space-1); margin-bottom: var(--space-3); }
-.field input { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line); border-radius: var(--radius-control); font: inherit; color: inherit; background: var(--color-field); }
-.hint { color: var(--color-muted-ink); font-size: 0.875rem; }
-.actions { display: flex; gap: var(--space-2); }
-.link { background: none; border: 0; padding: 0; margin-left: var(--space-2); color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
-.feedback { border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); }
-.feedback.error { color: var(--color-error-text); background: var(--color-error-surface); }
+.banner { max-width: 40rem; margin: var(--space-3) auto; display: flex; gap: var(--space-2); align-items: baseline; }
 </style>

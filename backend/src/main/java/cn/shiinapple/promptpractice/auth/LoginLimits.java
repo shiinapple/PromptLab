@@ -8,6 +8,7 @@ import java.util.concurrent.Semaphore;
 import cn.shiinapple.promptpractice.practice.PracticeError;
 import org.springframework.stereotype.Component;
 
+/** 进程内的固定窗口限频（1 分钟）：登录、注册和邮件链接各自独立计数。 */
 @Component
 class LoginLimits {
     private static final long WINDOW = Duration.ofMinutes(1).toNanos();
