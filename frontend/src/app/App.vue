@@ -303,7 +303,8 @@ function startHorizontal(event: PointerEvent) {
           </div>
 
           <p v-if="loading" role="status" class="empty">{{ t('正在加载题目…', 'Loading problem…') }}</p>
-          <EmailLinks v-if="accountMode" :profile="profile" @verified="onEmailVerified" @password-reset="accountDeleted" />
+          <!-- 会话确认前不读取邮件链接，避免切换到登录页时丢失已从地址栏移除的令牌。 -->
+          <EmailLinks v-if="accountMode && profile" :profile="profile" @verified="onEmailVerified" @password-reset="accountDeleted" />
           <div v-if="conflict" class="feedback error" role="alert" aria-live="assertive">
             {{ t(`草稿在其他地方已更新（服务器 revision ${conflict.serverRevision}）。`,
               `The draft changed elsewhere (server revision ${conflict.serverRevision}).`) }}

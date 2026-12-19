@@ -2,12 +2,13 @@
 # PromptLab health probe, run every 5 minutes by promptlab-check.timer.
 #
 # Checks:  API health · disk usage · newest backup age · backup unit failure · ERROR lines in app logs
-# Alerts:  POST to ALERT_WEBHOOK_URL when the set of problems changes, again every REPEAT_HOURS while
-#          still failing, and once more on recovery. Without a webhook it only logs to the journal.
+# Alerts:  Email or webhook on state changes, repeated failures and recovery. Journal only by default.
 # Exit:    0 when healthy, 1 when any check fails (so `systemctl status promptlab-check` shows it).
 #
 # All settings come from the environment (see check.env.example); defaults suit /opt/promptlab.
 set -uo pipefail
+# Keep SMTP credentials out of unrelated child processes such as curl and journalctl.
+export -n SPRING_MAIL_PASSWORD
 
 HEALTH_URL=${HEALTH_URL:-http://127.0.0.1:18080/api/health}
 DATA_DIR=${DATA_DIR:-/opt/promptlab/data}
@@ -74,6 +75,17 @@ errors=$($JOURNALCTL -u "$APP_UNIT" --since "$LOG_WINDOW" --no-pager -o cat 2>/d
 # --- Alerting with de-duplication ----------------------------------------------------------------
 send_alert() {
     local text="[$SITE_NAME] $1" body
+    if [ -n "${ALERT_EMAIL_TO:-}" ]; then
+        if [ -n "$ALERT_WEBHOOK_URL" ]; then
+            echo "promptlab-check: configure only one alert channel" >&2
+            return 1
+        fi
+        if ! printf '%s\n' "$text" | SPRING_MAIL_PASSWORD="${SPRING_MAIL_PASSWORD:-}" python3 -I "$(dirname "$0")/send-alert.py"; then
+            echo "promptlab-check: email delivery failed" >&2
+            return 1
+        fi
+        return 0
+    fi
     # JSON-escape backslashes, quotes and newlines.
     text=$(printf '%s' "$text" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk 'BEGIN{ORS="\\n"} {print}')
     case "$ALERT_FORMAT" in

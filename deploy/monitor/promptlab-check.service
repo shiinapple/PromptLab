@@ -4,6 +4,7 @@ Description=PromptLab health probe (API, disk, backups, error logs)
 [Service]
 Type=oneshot
 # Root is needed to read the journal and the owner-only backup directory.
+EnvironmentFile=-/etc/promptlab/mail.env
 EnvironmentFile=-/etc/promptlab/check.env
 ExecStart=/opt/promptlab/current/deploy/monitor/promptlab-check.sh
 StateDirectory=promptlab-check

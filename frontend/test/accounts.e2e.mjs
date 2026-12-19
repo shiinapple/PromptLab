@@ -189,11 +189,14 @@ try {
       .catch(async err => { throw new Error(`${err.message}; page=${await context.page("document.body.innerText.slice(0, 300)")}`) })
   }
 
-  if (onboardingOnly) {
+  if (process.argv.includes('--email-links')) {
+    await verifyEmailLinks({ openContext, origin })
+  } else if (onboardingOnly) {
     await verifyFirstPractice({ openContext, signIn, app })
   } else if (m5) {
     await verifyM5({ openContext, signIn, accounts: ACCOUNTS, origin, app, root })
   } else {
+    await verifyEmailLinks({ openContext, origin })
     await verifyAccounts({ openContext, signIn, app })
     await verifyAdmin({ openContext, signIn, app })
     await verifyDeletion({ openContext, signIn, app })
@@ -208,6 +211,18 @@ try {
 }
 
 /** P7：名单内账号可以新建题目、校验、保存并发布，发布后练习列表立即出现；其他账号看不到入口。 */
+/** A signed-out landing must retain the form or the verification result after /api/me returns 401. */
+async function verifyEmailLinks({ openContext, origin }) {
+  for (const [kind, selector] of [['reset', '#reset-heading'], ['verify', '.account-feedback[role=alert]']]) {
+    const browser = await openContext()
+    await browser.go(origin + '/#' + kind + '=invalid-test-token')
+    await browser.waitFor("document.querySelector('#login-heading') !== null", 'signed out')
+    await browser.waitFor(`document.querySelector(${JSON.stringify(selector)}) !== null`, kind + ' survives session check')
+    assert.equal(await browser.page('location.hash'), '')
+  }
+  console.log('PASS signed-out reset and verification links after session check')
+}
+
 async function verifyAdmin({ openContext, signIn, app }) {
   const bob = await openContext()
   await bob.go(app)

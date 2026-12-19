@@ -11,8 +11,8 @@
   data/                        数据库，属主 promptlab，仅此目录可写
   backups/                     每日备份（700）
 /etc/promptlab/runtime.env     应用与备份共用的环境文件
-/etc/promptlab/mail.env        仅应用读取的 SMTP 配置（可选，600）
-/etc/promptlab/check.env       巡检配置（含告警 webhook，600）
+/etc/promptlab/mail.env        应用和巡检读取的 SMTP 配置（可选，600）
+/etc/promptlab/check.env       巡检配置（告警邮箱或 webhook，600）
 ```
 
 `runtime.env` 示例：
@@ -74,7 +74,10 @@ PROMPTLAB_BACKUP_DIRECTORY=/opt/promptlab/backups
 
 ## 巡检与告警
 
-`promptlab-check.timer` 每 5 分钟运行 [promptlab-check.sh](../../deploy/monitor/promptlab-check.sh)：健康接口、数据盘用量（默认 ≥85%）、最新备份年龄（默认 ≥26 小时）、备份任务失败、应用日志中的 ERROR。问题集合变化时推送一次，持续失败每 6 小时重复，恢复时再推送一次。配置见 [check.env.example](../../deploy/monitor/check.env.example)，支持企业微信、钉钉、飞书和通用 `{"text":…}` webhook；未配置 webhook 时只写 journal（`journalctl -u promptlab-check`）。
+`promptlab-check.timer` 每 5 分钟运行 [promptlab-check.sh](../../deploy/monitor/promptlab-check.sh)：健康接口、数据盘用量（默认 ≥85%）、最新备份年龄（默认 ≥26 小时）、备份任务失败、应用日志中的 ERROR。问题集合变化时推送一次，持续失败每 6 小时重复，恢复时再推送一次。配置见 [check.env.example](../../deploy/monitor/check.env.example)，支持企业微信、钉钉、飞书和通用 `{"text":…}` webhook；也可改用邮件告警。两种渠道都未配置时只写 journal（`journalctl -u promptlab-check`）。
+
+使用邮件告警时，在 `/etc/promptlab/check.env` 里设置单个 `ALERT_EMAIL_TO`，移除 `ALERT_WEBHOOK_URL`。更新 `promptlab-check.service` 后执行 `systemctl daemon-reload`。巡检脚本使用 Python 3 标准库读取服务注入的 SMTP 配置，强制 STARTTLS 并校验证书，应用停机时仍可发信。SMTP 配置只写入 `/etc/promptlab/mail.env`，不放入备份服务共用的环境文件。投递失败时保留上次通知状态，下次巡检重试。验证告警和恢复时使用独立的 `STATE_FILE` 与测试站点名，避免污染正式巡检状态。
+
 
 巡检发现 data 下的 replaced-* 或 restore-* 目录超过 13 天会告警，不会自行删除。发送失败时保留上次成功状态，下个周期重试。外部手工副本需单独核对。可在仓库根目录运行 `bash deploy/monitor/test-check.sh` 验证模拟告警状态变化。
 
