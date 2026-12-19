@@ -1,8 +1,10 @@
 # 新手教程第 2–13 课的题目规格
 
+> 以下为早期规格。当前以 [004–016 v2](../../content/problems/releases.json) 和[统一评分](JUDGE.md)为准。011 核对最终结论，012 逐行核对负责人，013 比对合同原文，014 检查四项自检，015 区分受众用语，016 使用 29 个互异词。
+
 状态：部分确认。所有者同意契约扩展 J2–J9，并采用 D2、D3、D5、D6 的建议；D1、D4、D7 待定（见第三节）。本文件只定义题目与判题需求，尚未改后端、未建题包。
 
-依据：[课程内容](../../frontend/src/course/lessons.ts)（每课的 `task`、`judge` 已写好）、[JUDGE 纯文本题型扩展（草案）](JUDGE.md#纯文本题型扩展草案待实施)。该草案目前只有三个断言：`sentenceCount`、`maxChars`、`containsAll`。下面列出各课需要的判题能力，超出草案的部分标为“需改契约”。
+依据：[课程内容](../../frontend/src/course/lessons.ts)（每课的 `task`、`judge` 已写好）、[JUDGE 纯文本题型扩展（草案）](JUDGE.md#纯文本题型扩展)。该草案目前只有三个断言：`sentenceCount`、`maxChars`、`containsAll`。下面列出各课需要的判题能力，超出草案的部分标为“需改契约”。
 
 ## 一、判题能力缺口
 

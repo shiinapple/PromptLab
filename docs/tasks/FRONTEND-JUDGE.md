@@ -1,5 +1,7 @@
 # 前端判题任务卡（发给 Codex）
 
+> 此处记录 11 月版本。现行契约要求提交 score，详见[统一练习与评分](UNIFIED-PRACTICE.md)。
+
 状态：DONE（2026-11-29，后端验收通过，见[验证记录](../validation/FRONTEND-JUDGE.md)）
 
 依据：[接口契约](../design/API.md#前端判题契约待实现) · [判题规则](../design/JUDGE.md)（5.1 已标注改动） · [决策记录](../DECISIONS.md) 决策变更记录中“判题位置”一行。

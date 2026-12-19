@@ -1,5 +1,7 @@
 # 开发路线
 
+当前优先核验[统一练习版本](tasks/UNIFIED-PRACTICE.md)的真实环境兼容性与发布条件。公开注册保持开放，具体进度见 [STATUS](STATUS.md)。下表保留原里程碑顺序。
+
 正式架构评审通过后开始 M0。PoC 根据其影响进入对应的实施或发布任务，执行证据仍归入 [验证文档](TESTING.md#poc-后续安排)。项目进度见 [STATUS](STATUS.md)，各任务状态由 [tasks](tasks/README.md) 维护。
 
 | 阶段 | 交付顺序 | 退出门槛 |

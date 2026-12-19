@@ -8,8 +8,11 @@ SHA=$(git -C "$ROOT" rev-parse --short=12 HEAD)
 if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then SHA="$SHA-dirty"; fi
 ID="$(date -u +%Y%m%d%H%M%S)-$SHA"
 
-(cd "$ROOT/backend" && ./mvnw -B -ntp -q -DskipTests package)
-(cd "$ROOT/frontend" && npm ci --silent && npm run build --silent)
+(cd "$ROOT/backend" && ./mvnw -B -ntp clean verify)
+(cd "$ROOT/frontend" && npm ci --silent && npm run typecheck && npm test && npm run build --silent)
+
+# Exercise the same jar and dist that will enter the release bundle, with a local mock provider.
+(cd "$ROOT/frontend" && npm run test:e2e && npm run test:accounts && npm run test:m5)
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT

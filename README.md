@@ -1,6 +1,6 @@
 # Prompt Practice
 
-面向 Prompt 初学者和开发者的中英文练习平台。用户自带模型；浏览器直连（P0）为主，D0 手动执行与导入为兜底，Java 后端负责严格 JSON 判题及学习记录。目标部署为 2 核 CPU / 2 GB RAM / 40 GB 系统盘。
+面向 Prompt 初学者和开发者的中英文练习平台。用户自带模型；浏览器直连（P0）为主，D0 手动执行与导入为兜底，浏览器统一判定 JSON 和文本题，Java 后端保存成绩和学习记录。详见[统一评分](docs/design/JUDGE.md)与[当前进度](docs/STATUS.md)。目标部署为 2 核 CPU / 2 GB RAM / 40 GB 系统盘。
 
 ## 本地开发
 

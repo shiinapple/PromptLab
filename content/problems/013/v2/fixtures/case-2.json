@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "「签收后 15 日内可申请换货」。",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "「签收后 30 日内可申请换货」。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "quoteFrom"
+    ]
+  }
+]

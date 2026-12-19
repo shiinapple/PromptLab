@@ -39,10 +39,10 @@ class PresentationIntegrationTest {
     private static final String PROBLEM = "/api/problems/001";
     private static final String DRAFT = PROBLEM + "/draft";
     private static final String RAW_OUTPUT = "{\"name\":\"Eileen\",\"reply\":\"I can help.\"}";
-    private static final Map<String, Object> JUDGEMENT = Map.of("verdict", "PASSED", "checks", List.of(
+    private static final Map<String, Object> JUDGEMENT = Map.of("verdict", "PASSED", "score", 100, "checks", List.of(
             Map.of("id", "json", "status", "PASS"), Map.of("id", "schema", "status", "PASS")));
     // The server judges the output; JUDGEMENT above is only the legacy row's stored checks.
-    private static final Map<String, Object> RESULT = Map.of("status", "COMPLETED", "rawOutput", RAW_OUTPUT);
+    private static final Map<String, Object> RESULT = Map.of("status", "COMPLETED", "rawOutput", RAW_OUTPUT, "judgement", JUDGEMENT);
 
     @TempDir Path directory;
 

@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "店员版：按内部规则办理退款。\n顾客版：还未制作，可以为您全额退款。",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "店员版：可退。\n顾客版：内部规则允许退款。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "audience"
+    ]
+  }
+]

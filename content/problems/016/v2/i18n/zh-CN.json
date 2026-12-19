@@ -1,0 +1,7 @@
+{
+  "title": "毕业题：只用指定词表",
+  "description": "用指定的 29 个英文单词写故事。不区分大小写，允许常用英文标点，空白不计入 120 字符限制。词表：the, a, cat, dog, sun, run, big, red, see, is, it, we, go, to, in, on, and, can, hat, bed, fun, up, down, not, you, he, she, so, yes",
+  "defaultSlots": {
+    "system": "你是一个写作助手。"
+  }
+}

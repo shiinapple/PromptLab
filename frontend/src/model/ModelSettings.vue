@@ -58,33 +58,9 @@ function editBase() {
   feedback.value = ''
 }
 
-// 填好 Base URL 和 Key 后自动获取模型列表（本机服务不需要 Key），免去手填 Model ID。
-// 这里直接用输入框里的值请求，不需要先保存；失败只给出提示，仍可手填。
+// Only a saved target may receive credentials. Editing either field cancels a pending lookup.
 let autoTimer: ReturnType<typeof setTimeout> | undefined
-async function autoList() {
-  const baseUrl = endpoint.value
-  const secret = key.value.trim() || props.store.getKey(baseUrl)
-  const local = Boolean(preset.value?.local) || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(baseUrl)
-  if (!baseUrl || busy.value || (!secret && !local) || !validKey(secret ?? '')) return
-  if (secret && baseUrl.includes(secret)) return
-  controller = new AbortController()
-  busy.value = true
-  report(t('正在获取模型列表…', 'Loading models…'))
-  try {
-    models.value = await props.transport.list({ base: baseUrl, key: secret ?? '' }, { signal: controller.signal })
-    report(models.value.length ? t('已获取模型列表，从 Model ID 里选一个。', 'Models loaded. Pick one in Model ID.')
-      : t('列表为空，可以手填 Model ID。', 'The list is empty. You can enter a model ID.'))
-  } catch (err) {
-    report([modelMessage(err), t('可以手填 Model ID。', 'You can enter a model ID manually.')].join(' '), true)
-  } finally {
-    controller = undefined
-    busy.value = false
-  }
-}
-watch([endpoint, key], () => {
-  clearTimeout(autoTimer)
-  autoTimer = setTimeout(autoList, 700)
-})
+watch([endpoint, key], () => clearTimeout(autoTimer), { flush: 'sync' })
 onBeforeUnmount(() => clearTimeout(autoTimer))
 
 function report(message: string, error = false) {
@@ -104,11 +80,12 @@ function save() {
     report(modelMessage(new ModelError('CREDENTIAL')), true)
     return
   }
-  if (targetChanged.value && !window.confirm(t(
+  const switching = targetChanged.value
+  if (switching && !window.confirm(t(
     `改用 ${profile.base}？已保存的 Key 会清除，请为新地址重新填写。`,
     `Switch to ${profile.base}? The saved key will be cleared. Enter a key separately for the new address.`,
   ))) return
-  if (targetChanged.value) {
+  if (switching) {
     remember.value = false
     key.value = ''
   }
@@ -119,7 +96,11 @@ function save() {
   hasKey.value = Boolean(props.store.getKey(profile.base))
   savedProfile.value = props.store.profile
   savedRemember.value = props.store.remember
+  clearTimeout(autoTimer)
   emit('saved')
+  if (!switching && !profile.model && (hasKey.value || preset.value?.local)) {
+    autoTimer = setTimeout(() => query(true), 700)
+  }
   report(persisted ? t('连接设置已保存。', 'Connection settings saved.')
     : t('浏览器存储不可用。设置保留在当前页面。', 'Browser storage is unavailable. Settings apply to this page.'))
 }
@@ -132,6 +113,7 @@ function clear() {
   models.value = []
   savedProfile.value = props.store.profile
   savedRemember.value = props.store.remember
+  clearTimeout(autoTimer)
   emit('saved')
   report(t('已清除 API Key。', 'API key cleared.'))
 }
@@ -152,6 +134,7 @@ function chooseModel(event: Event) {
 }
 
 async function query(list: boolean) {
+  clearTimeout(autoTimer)
   const profile = props.store.profile
   if (busy.value || !profile || !canQuery.value || (!list && !validModel(profile.model))) return
   controller = new AbortController()

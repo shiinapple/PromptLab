@@ -1,0 +1,19 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "contractText": "第 3 条 退款：顾客在收到商品后 7 日内，可以申请无理由退款。",
+    "question": "收到东西后多久内可以退？"
+  },
+  "assertions": [
+    {
+      "id": "quoteFrom",
+      "op": "quoteFrom",
+      "label": {
+        "zh-CN": "逐字引用合同原文",
+        "en": "Verbatim quotation"
+      },
+      "expected": "第 3 条 退款：顾客在收到商品后 7 日内，可以申请无理由退款。"
+    }
+  ]
+}

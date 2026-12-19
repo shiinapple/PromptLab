@@ -1,0 +1,7 @@
+{
+  "title": "Self-check List: Review a Weekly Report",
+  "description": "Review the report. End with four lines labeled 负责人, 日期, 数字 and 结论. Follow each label with a colon and 通过 or 未通过. Review the accuracy yourself.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

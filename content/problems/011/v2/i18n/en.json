@@ -1,0 +1,7 @@
+{
+  "title": "Reason First: Refund Decision",
+  "description": "Explain the applicable rule briefly in <reasoning>, then put 通过 (approve) or 拒绝 (deny) in one <answer> tag. Tag order and the final decision are checked.",
+  "defaultSlots": {
+    "system": "You are a customer service assistant."
+  }
+}

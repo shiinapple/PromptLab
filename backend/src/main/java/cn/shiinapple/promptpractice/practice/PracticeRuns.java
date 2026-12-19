@@ -25,6 +25,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import cn.shiinapple.promptpractice.common.SqliteWrites;
 import cn.shiinapple.promptpractice.judge.JudgeService;
+import cn.shiinapple.promptpractice.judge.References;
 import cn.shiinapple.promptpractice.maintenance.RunRetention;
 import cn.shiinapple.promptpractice.problem.ProblemCatalog;
 import tools.jackson.databind.JsonNode;
@@ -47,29 +48,27 @@ public class PracticeRuns implements ApplicationRunner {
     private final JdbcClient jdbc;
     private final SqliteWrites write;
     private final ProblemCatalog catalog;
-    private final JudgeService judge;
     private final String localOwner;
     private final Clock clock;
     private final RunRetention retention;
 
     @Autowired
-    PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog, JudgeService judge,
+    PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog,
             Environment environment, RunRetention retention) {
-        this(jdbc, transactions, catalog, judge, localSubject(environment), Clock.systemUTC(), retention);
+        this(jdbc, transactions, catalog, localSubject(environment), Clock.systemUTC(), retention);
     }
 
-    PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog, JudgeService judge,
+    PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog,
             String owner, Clock clock) {
-        this(jdbc, transactions, catalog, judge, owner, clock, new RunRetention(Duration.ofHours(24), Duration.ofMinutes(10)));
+        this(jdbc, transactions, catalog, owner, clock, new RunRetention(Duration.ofHours(24), Duration.ofMinutes(10)));
     }
 
     private PracticeRuns(JdbcClient jdbc, PlatformTransactionManager transactions, ProblemCatalog catalog,
-            JudgeService judge, String owner, Clock clock, RunRetention retention) {
+            String owner, Clock clock, RunRetention retention) {
         if (owner != null && !owner.matches("[a-zA-Z0-9_-]{1,64}")) throw new IllegalArgumentException("Invalid local subject");
         this.jdbc = jdbc;
         this.write = new SqliteWrites(transactions, jdbc);
         this.catalog = catalog;
-        this.judge = judge;
         this.localOwner = owner;
         this.clock = clock;
         this.retention = retention;
@@ -171,30 +170,40 @@ public class PracticeRuns implements ApplicationRunner {
 
     Run submit(String owner, String id, Submission intent) {
         String digest = digest(List.of("result-v1", intent.status(), intent.rawOutput() == null ? "" : intent.rawOutput(),
-                intent.failureCode() == null ? "" : intent.failureCode(), new TreeMap<>(intent.reported())));
+                intent.failureCode() == null ? "" : intent.failureCode(), new TreeMap<>(intent.reported()), intent.judgement() == null ? "" : intent.judgement()));
         Stored before = byId(owner, id);
         Run replay = existingResult(before, digest, clock.millis());
         if (replay != null) return replay;
 
-        JudgeService.Result grade = null;
+        ClientGrade grade = null;
+        String comparison = null;
         if ("COMPLETED".equals(intent.status())) {
             var pack = catalog.loadVersion(before.problemId(), before.version());
             var problemCase = pack.findCase(before.caseId());
             if (!pack.contentHash().equals(before.contentHash()) || problemCase == null) {
                 throw new IllegalStateException("Run problem snapshot unavailable");
             }
-            try {
-                grade = judge.judge(intent.rawOutput(), JudgeService.OutputMode.of(pack.problem()), pack.schema(),
-                        problemCase.assertions(), problemCase.definition().path("references"));
-            } catch (JudgeService.OutputLimit limit) {
-                throw new PracticeError(413, "PAYLOAD_TOO_LARGE");
+            var mode = JudgeService.OutputMode.of(pack.problem());
+            if (intent.judgement() == null) throw new PracticeError(422, "INVALID_RESULT");
+            grade = ClientGrade.read(intent.judgement(), problemCase.assertions(),
+                    mode != JudgeService.OutputMode.TEXT, pack.schema() != null);
+            var references = problemCase.definition().path("references");
+            if (!references.isEmpty()) {
+                JsonNode value = null;
+                if (mode != JudgeService.OutputMode.TEXT) {
+                    try {
+                        value = JSON.readTree(intent.rawOutput());
+                    } catch (tools.jackson.core.JacksonException ignored) {
+                        // Invalid JSON has no comparable fields.
+                    }
+                }
+                comparison = JSON.writeValueAsString(References.compare(mode, intent.rawOutput(), value, references));
             }
         }
         String verdict = grade == null ? null : grade.verdict();
         String checks = grade == null ? null : JSON.writeValueAsString(grade.checks());
         Integer score = grade == null ? null : grade.score();
-        String references = grade == null || grade.references().isEmpty() ? null
-                : JSON.writeValueAsString(grade.references());
+        String references = comparison;
         String reported = intent.reported().isEmpty() ? null : JSON.writeValueAsString(intent.reported());
         return write.execute(() -> {
             // SqliteWrites has acquired the write reservation before this clock read.
@@ -202,11 +211,11 @@ public class PracticeRuns implements ApplicationRunner {
             int updated = jdbc.sql("""
                     UPDATE runs SET status = :status, result_digest = :digest, raw_output = :raw,
                       reported_meta_json = :meta, failure_code = :failureCode, verdict = :verdict,
-                      checks_json = :checks, score = :score, references_json = :references, finished_at = :now
+                      judged_by = 'client', rules_hash = :hash, checks_json = :checks, score = :score, references_json = :references, finished_at = :now
                     WHERE id = :id AND user_id = :owner AND status = 'PENDING' AND expires_at > :now
                     """).param("status", intent.status()).param("digest", digest).param("raw", intent.rawOutput())
                     .param("meta", reported).param("failureCode", intent.failureCode()).param("verdict", verdict)
-                    .param("checks", checks).param("score", score).param("references", references).param("now", now).param("id", id).param("owner", owner).update();
+                    .param("hash", before.contentHash()).param("checks", checks).param("score", score).param("references", references).param("now", now).param("id", id).param("owner", owner).update();
             Stored winner = byId(owner, id);
             return updated == 1 ? winner.view(now) : existingResult(winner, digest, now);
         });
@@ -265,7 +274,7 @@ public class PracticeRuns implements ApplicationRunner {
     record Create(String problemId, int version, String caseId, String mode, Map<String, String> slots) {
     }
 
-    record Submission(String status, String rawOutput, String failureCode, Map<String, Object> reported) {
+    record Submission(String status, String rawOutput, String failureCode, Map<String, Object> reported, JsonNode judgement) {
     }
 
     record Created(boolean fresh, Run run) {

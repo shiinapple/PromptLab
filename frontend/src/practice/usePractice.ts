@@ -1,7 +1,7 @@
 /** 练习页的总编排：加载题目与草稿、选择用例、创建运行（直连 / 手动 / 运行全部用例）、账号状态与进度。 */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ApiError, errorMessage, authListeners, createRun, submitResult, readProblem, readProblems, readRun, readProgress, type ProblemCase, type ProblemProgress, type Problem, type ProblemSummary, type Run, type RunMode } from './api'
-import { detectAccountMode, logout as endSession, me, readDraft, readSettings, saveLocale, writeDraft, type Profile } from './account'
+import { ApiError, errorMessage, authListeners, refreshCsrf, createRun, submitResult, readProblem, readProblems, readRun, readProgress, type ProblemCase, type ProblemProgress, type Problem, type ProblemSummary, type Run, type RunMode } from './api'
+import { detectAccountMode, logout as endSession, me, readDraft, clearDraft, readSettings, saveLocale, writeDraft, type Profile } from './account'
 import { makeRequest } from './d0'
 import { assembleMessages } from './messages'
 import { editableSlot } from './slot'
@@ -45,8 +45,8 @@ export function usePractice() {
   const settingsOpen = ref(false)
   const mode = ref<RunMode>(model.ready() ? 'DIRECT' : 'D0')
   const snapshotDraft = ref<string>()
-  const direct = useDirectRun(run, feedback.errorText, model.store, model.transport)
-  const manual = useManualRun(run, feedback, model.guardKey)
+  const direct = useDirectRun(run, feedback.errorText, model.store, model.transport, problem)
+  const manual = useManualRun(run, feedback, model.guardKey, problem)
   // 同一份意图重试时复用幂等键，避免网络抖动创建出两条运行。
   let retry: { body: string; key: string } | undefined
 
@@ -66,6 +66,15 @@ export function usePractice() {
   const manualError = ref<string | null>(null)
   const manualCommand = computed(() => (manualBatch.value ? runCommand(manualBatch.value) : ''))
   let batchStopped = false
+  const batchSignature = ref('')
+  const signature = () => JSON.stringify([problem.value?.problemId,problem.value?.version,prompt.value,model.connection.value])
+  const canRetryBatch = computed(() => mode.value === 'DIRECT' && !feedback.busy.value && !direct.pending.value
+    && batchSignature.value === signature() && !!batch.value?.some(item => item.state === 'failed' || item.state === 'skipped'))
+  function retryBatch() {
+    if (canRetryBatch.value) return executeBatch(true)
+  }
+  // Ignore requests started before logout, including a logout in another tab.
+  let sessionRevision = 0
   const revisions = new Map<string, number>()
   const saved = new Map<string, string>()
   let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -104,26 +113,29 @@ export function usePractice() {
   const keyOf = (id: string, version: number) => `${id}/${version}`
 
   /** 在账号模式下，把服务端草稿（或题目默认值）放进编辑框，并记下 revision。 */
-  async function applyServerDraft(data: Problem, caseId: string) {
+  async function applyServerDraft(data: Problem, caseId: string, session: number) {
     const key = keyOf(data.problemId, data.version)
     const name = editableSlot(data).name
-    const { draft } = await readDraft(data.problemId, data.version)
-    revisions.set(key, draft?.revision ?? 0)
+    const { draft, revision } = await readDraft(data.problemId, data.version)
+    if (session !== sessionRevision || problem.value?.problemId !== data.problemId) return
+    revisions.set(key, revision ?? draft?.revision ?? 0)
     const text = draft?.slots[name] ?? data.defaultSlots[name]
     prompt.value = text
     saved.set(key, text)
     return { caseId: draft?.caseId ?? caseId }
   }
 
-  async function displayProblem(data: Problem, caseId = data.cases[0]?.caseId) {
+  async function displayProblem(data: Problem, session: number, caseId?: string) {
+    if (session !== sessionRevision) return
     await flushDraft()
+    if (session !== sessionRevision) return
     if (problem.value) drafts.set(keyOf(problem.value.problemId, problem.value.version), prompt.value)
     problem.value = data
-    selectedCaseId.value = caseId
+    selectedCaseId.value = caseId ?? data.cases[0]?.caseId
     conflict.value = undefined
     if (accountMode.value) {
-      const restored = await applyServerDraft(data, caseId)
-      selectedCaseId.value = caseId ?? restored.caseId
+      const restored = await applyServerDraft(data, selectedCaseId.value, session)
+      if (restored) selectedCaseId.value = caseId ?? restored.caseId
       return
     }
     prompt.value = drafts.get(keyOf(data.problemId, data.version)) ?? data.defaultSlots[editableSlot(data).name]
@@ -137,6 +149,30 @@ export function usePractice() {
       await pendingSave?.()
       pendingSave = undefined
     }
+  }
+
+  async function discardDraft() {
+    const session = sessionRevision
+    const target = problem.value
+    if (!target || draftSaving.value || feedback.busy.value || !accountMode.value) return
+    if (!window.confirm(t('清空本题当前版本的草稿？历史记录和归档会保留。','Clear this version’s draft? History and archives will remain.'))) return
+    clearTimeout(saveTimer)
+    saveTimer = undefined
+    pendingSave = undefined
+    const key = keyOf(target.problemId,target.version)
+    await feedback.action(async () => {
+      const result = await clearDraft(target.problemId,target.version,revisions.get(key) ?? 0)
+      if (session !== sessionRevision) return
+      revisions.set(key,result.revision)
+      const original = target.defaultSlots[editableSlot(target).name]
+      saved.set(key,original)
+      drafts.delete(key)
+      if (problem.value === target) {
+        prompt.value = original
+        conflict.value = undefined
+        feedback.noticeText.value = () => t('草稿已清空。','Draft cleared.')
+      }
+    })
   }
 
   function scheduleSave() {
@@ -155,6 +191,7 @@ export function usePractice() {
   }
 
   async function saveDraft(target: Problem, caseId: string, text: string) {
+    const session = sessionRevision
     const key = keyOf(target.problemId, target.version)
     if (saved.get(key) === text) return
     const name = editableSlot(target).name
@@ -163,10 +200,12 @@ export function usePractice() {
       const { draft } = await writeDraft(target.problemId, {
         version: target.version, caseId, slots: { [name]: text }, revision: revisions.get(key) ?? 0,
       })
+      if (session !== sessionRevision) return
       revisions.set(key, draft.revision)
       saved.set(key, text)
       if (conflict.value?.problemId === target.problemId && conflict.value.version === target.version) conflict.value = undefined
     } catch (err) {
+      if (session !== sessionRevision) return
       if (err instanceof ApiError && err.code === 'DRAFT_REVISION_CONFLICT') {
         conflict.value = { problemId: target.problemId, version: target.version, caseId, text,
           serverRevision: Number(err.details.serverRevision ?? 0) }
@@ -180,12 +219,14 @@ export function usePractice() {
 
   /** 冲突时采用服务端版本，丢弃本地编辑。 */
   async function useServerDraft() {
+    const session = sessionRevision
     const current = conflict.value
     if (!current || !problem.value) return
     await feedback.action(async () => {
-      const { draft } = await readDraft(current.problemId, current.version)
+      const { draft, revision } = await readDraft(current.problemId, current.version)
+      if (session !== sessionRevision) return
       const key = keyOf(current.problemId, current.version)
-      revisions.set(key, draft?.revision ?? 0)
+      revisions.set(key, revision ?? draft?.revision ?? 0)
       if (problem.value?.problemId === current.problemId && problem.value.version === current.version) {
         prompt.value = draft?.slots[editableSlot(problem.value).name] ?? problem.value.defaultSlots[editableSlot(problem.value).name]
         saved.set(key, prompt.value)
@@ -210,11 +251,13 @@ export function usePractice() {
 
   /** 旧版本草稿复制到当前版本，由用户点击触发。 */
   async function copyDraftToCurrent() {
+    const session = sessionRevision
     if (!problem.value || !historical.value) return
     const text = prompt.value
     await feedback.action(async () => {
       const current = await readProblem(problem.value!.problemId, getLocale())
-      await displayProblem(current)
+      await displayProblem(current, session)
+      if (session !== sessionRevision) return
       prompt.value = text
       await flushDraft()
       feedback.noticeText.value = () => t('已复制到当前版本。', 'Copied to the current version.')
@@ -231,12 +274,14 @@ export function usePractice() {
   })
 
   async function load() {
+    const session = sessionRevision
     loading.value = true
     feedback.errorText.value = undefined
     try {
       const url = new URL(location.href)
       const runId = url.searchParams.get('run')
       const [list, restored] = await Promise.all([readProblems(getLocale()), runId ? readRun(runId) : undefined])
+      if (session !== sessionRevision) return
       problems.value = list.items
       const id = restored?.problemId ?? url.searchParams.get('problem')
       if (!id) {
@@ -245,7 +290,8 @@ export function usePractice() {
       }
       const data = await readProblem(id, getLocale(), restored?.version)
       view.value = 'problem'
-      await displayProblem(data, restored?.caseId)
+      await displayProblem(data, session, restored?.caseId)
+      if (session !== sessionRevision) return
       if (restored) {
         run.value = restored
         runCase.value = data.cases.find(item => item.caseId === restored.caseId)
@@ -260,13 +306,15 @@ export function usePractice() {
 
   /** 从历史列表打开一次运行，并切换到它的题目版本。 */
   async function openRun(runId: string) {
+    const session = sessionRevision
     if (loading.value) return
     loading.value = true
     feedback.clear()
     try {
       const restored = await readRun(runId)
       const data = await readProblem(restored.problemId, getLocale(), restored.version)
-      await displayProblem(data, restored.caseId)
+      await displayProblem(data, session, restored.caseId)
+      if (session !== sessionRevision) return
       view.value = 'problem'
       run.value = restored
       runCase.value = data.cases.find(item => item.caseId === restored.caseId)
@@ -290,6 +338,7 @@ export function usePractice() {
   }
 
   async function selectProblem(id: string) {
+    const session = sessionRevision
     if (loading.value) return
     if (id === problem.value?.problemId && !historical.value) {
       view.value = 'problem'
@@ -299,7 +348,8 @@ export function usePractice() {
     loading.value = true
     feedback.clear()
     try {
-      await displayProblem(await readProblem(id, getLocale()))
+      await displayProblem(await readProblem(id, getLocale()), session)
+      if (session !== sessionRevision) return
       batch.value = undefined
       manualBatch.value = undefined
       view.value = 'problem'
@@ -332,7 +382,9 @@ export function usePractice() {
     model.guardKey(text)
     const body = JSON.stringify([selected.problemId, selected.version, caseId, text, selectedMode])
     if (retry?.body !== body) retry = { body, key: crypto.randomUUID() }
+    const session = sessionRevision
     const frozen = await createRun(selected, caseId, text, selectedMode, retry.key)
+    if (session !== sessionRevision) throw new Error('Session changed')
     retry = undefined
     run.value = frozen
     runCase.value = selected.cases.find(item => item.caseId === frozen.caseId)
@@ -419,7 +471,7 @@ export function usePractice() {
       const [list, data] = await Promise.all([readProblems(next), readProblem(current.problemId, next, current.version)])
       if (getLocale() !== next || problem.value?.problemId !== current.problemId || problem.value.version !== current.version) return
       problems.value = list.items
-      problem.value = { ...problem.value, title: data.title, description: data.description }
+      problem.value = { ...problem.value, title: data.title, description: data.description, i18n: data.i18n, cases: data.cases }
     } catch (err) {
       feedback.errorText.value = () => errorMessage(err)
     }
@@ -434,7 +486,34 @@ export function usePractice() {
   }
 
   /** 清空账号相关的前端状态，回到登录态。 */
-  function clearAccountState() {
+  let channel: BroadcastChannel | undefined
+  watch(() => profile.value?.userId, owner => {
+    model.store.selectAccount(owner ?? null)
+    model.syncConnection()
+    mode.value = model.ready() ? 'DIRECT' : 'D0'
+  }, { flush: 'sync' })
+
+  function clearAccountState(notify = true) {
+    sessionRevision++
+    refreshCsrf()
+    feedback.clear()
+    if (notify && profile.value) channel?.postMessage(profile.value.userId)
+    batchStopped = true
+    direct.stop()
+    direct.reset()
+    manual.reset()
+    clearTimeout(saveTimer)
+    pendingSave = undefined
+    saveTimer = undefined
+    drafts.clear()
+    manualBatch.value = undefined
+    manualPasted.value = ''
+    manualError.value = null
+    runCase.value = undefined
+    batchSignature.value = ''
+    settingsOpen.value = false
+    snapshotDraft.value = undefined
+    retry = undefined
     profile.value = undefined
     authRequired.value = true
     problem.value = undefined
@@ -462,14 +541,23 @@ export function usePractice() {
 
   const onAuthRequired = () => {
     if (!accountMode.value) return
-    authRequired.value = true
+    clearAccountState(false)
     loading.value = false
   }
 
   onMounted(async () => {
     authListeners.add(onAuthRequired)
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel('promptlab-logout')
+      channel.onmessage = event => {
+        if (profile.value && event.data === profile.value.userId) clearAccountState(false)
+      }
+    }
     accountMode.value = await detectAccountMode().catch(() => false)
     if (!accountMode.value) {
+      model.store.selectAccount('local-practice')
+      model.syncConnection()
+      mode.value = model.ready() ? 'DIRECT' : 'D0'
       void load()
       return
     }
@@ -484,13 +572,17 @@ export function usePractice() {
 
   async function loadProgress() {
     if (!accountMode.value || !profile.value) return
-    progress.value = (await readProgress().catch(() => ({ items: progress.value }))).items
+    const owner = profile.value.userId
+    const result = await readProgress().catch(() => null)
+    if (result && owner === profile.value?.userId) progress.value = result.items
   }
 
   watch([historyRevision, () => run.value?.status, () => profile.value?.userId], () => { void loadProgress() })
 
   /** 用同一个 Prompt 依次直连运行当前题目的全部公开用例。每个用例都会单独调用一次模型。 */
-  async function runAllCases() {
+  function runAllCases() { return executeBatch(false) }
+
+  async function executeBatch(resume: boolean) {
     if (loading.value || historical.value || !problem.value || !preview.value.messages || feedback.busy.value) return
     const selected = problem.value
     const text = prompt.value
@@ -498,10 +590,12 @@ export function usePractice() {
     if (mode.value === 'D0') return createManualBatch(selected, text)
     if (mode.value !== 'DIRECT' || !profileNow || !validModel(profileNow.model) || settingsOpen.value) return
     batchStopped = false
-    batch.value = selected.cases.map(item => ({ caseId: item.caseId, state: 'waiting' }))
+    batchSignature.value = signature()
+    if (!resume) batch.value = selected.cases.map(item => ({ caseId: item.caseId, state: 'waiting' }))
     await feedback.action(async () => {
       for (const [index, item] of selected.cases.entries()) {
         if (batchStopped || problem.value !== selected) break
+        if (resume && batch.value?.[index]?.state === 'done') continue
         update(index, { state: 'running' })
         selectedCaseId.value = item.caseId
         const frozen = await freezeRun(selected, item.caseId, text, 'DIRECT')
@@ -513,14 +607,15 @@ export function usePractice() {
           verdict: done?.verdict ?? undefined,
           score: done?.score ?? undefined,
         })
-        if (done?.status === 'CANCELED') break
+        if (direct.pending.value || done?.status === 'CANCELED') break
       }
     })
-    batch.value = batch.value?.map(item => item.state === 'waiting' ? { ...item, state: 'skipped' } : item)
+    batch.value = batch.value?.map(item => item.state === 'running' ? { ...item, state: 'failed' } : item.state === 'waiting' ? { ...item, state: 'skipped' } : item)
   }
 
   /** 手动：为每个公开用例各冻结一条 D0 运行，生成一条终端命令；输出由用户粘贴回来后再判题。 */
   async function createManualBatch(selected: Problem, text: string) {
+    batchSignature.value = ''
     manualBatch.value = undefined
     manualPasted.value = ''
     manualError.value = null
@@ -553,13 +648,25 @@ export function usePractice() {
       return
     }
     await feedback.action(async () => {
-      for (const [index, item] of requests.entries()) {
-        const graded = await submitResult(item.runId, { status: 'COMPLETED', rawOutput: outputs.get(item.runId)! })
+      for (const item of requests) {
+        const index = batch.value?.findIndex(row => row.runId === item.runId) ?? -1
+        if (index < 0) return
+        if (!outputs.has(item.runId)) {
+          update(index, {state:'failed'})
+          continue
+        }
+        if (batch.value?.[index]?.state === 'done') continue
+        const frozen = await readRun(item.runId)
+        if (requests !== manualBatch.value) return
+        const graded = await submitResult(frozen, { status: 'COMPLETED', rawOutput: outputs.get(item.runId)! }, problem.value)
+        if (requests !== manualBatch.value) return
         run.value = graded
         runCase.value = problem.value?.cases.find(entry => entry.caseId === graded.caseId)
         update(index, { state: 'done', verdict: graded.verdict ?? undefined, score: graded.score ?? undefined })
       }
-      manualBatch.value = undefined
+      const incomplete = requests.filter(item=>!outputs.has(item.runId))
+      manualBatch.value = incomplete.length ? incomplete : undefined
+      if (incomplete.length) manualError.value = t('已保存成功的结果。请复制更新后的命令，只重试失败用例。','Saved successful results. Copy the updated command to retry only failed cases.')
       manualPasted.value = ''
       historyRevision.value++
     })
@@ -570,12 +677,21 @@ export function usePractice() {
     batch.value = batch.value.map((item, at) => at === index ? { ...item, ...change } : item)
   }
 
+  // A failed platform save must never cause a second paid call for the same completed case.
+  watch(() => run.value?.status, status => {
+    const current = run.value
+    if (!current || status !== 'COMPLETED') return
+    const index = batch.value?.findIndex(row => row.runId === current.runId) ?? -1
+    if (index >= 0) update(index,{state:'done',score:current.score ?? undefined,verdict:current.verdict ?? undefined})
+  })
+
   function stopBatch() {
     batchStopped = true
     direct.stop()
   }
 
   onUnmounted(() => {
+    channel?.close()
     authListeners.delete(onAuthRequired)
     if (saveTimer !== undefined) clearTimeout(saveTimer)
   })
@@ -584,7 +700,7 @@ export function usePractice() {
     model, feedback, direct, manual,
     problems, view, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
     accountMode, profile, authRequired, conflict, draftSaving, historyRevision, progress, batch,
-    load, selectProblem, showList, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download, manualBatch, manualPasted, manualError, manualCommand, gradeManualBatch,
+    discardDraft, load, selectProblem, showList, selectCase, setMode, freeze, runAllCases, retryBatch, canRetryBatch, stopBatch, copyText, download, manualBatch, manualPasted, manualError, manualCommand, gradeManualBatch,
     openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
   }
 }

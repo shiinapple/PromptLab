@@ -56,7 +56,7 @@ try {
     return start('java', ['-jar', jar, '--spring.profiles.active=local-practice', `--server.port=${apiPort}`,
       `--prompt-practice.database.path=${database}`], { cwd: temp })
   }
-  const waitForBackend = () => until(async () => (await fetch(`${api}/api/health`)).ok, 'Spring readiness')
+  const waitForBackend = () => until(async () => (await fetch(`${api}/api/health`)).ok, 'Spring readiness', 1200)
   async function createV1Run(intent, key) {
     const { token } = await (await fetch(`${api}/api/practice/session`)).json()
     return fetch(`${api}/api/runs`, {
@@ -172,6 +172,7 @@ try {
     await waitFor("document.querySelector('#grade')?.disabled === false", 'confirmation enables submission')
     await page("document.querySelector('#grade').click()")
     await waitFor(`document.querySelector('#run-status')?.textContent.trim() === ${JSON.stringify(verdict)}`, verdict)
+      .catch(async err => { throw new Error(err.message + ' · ' + await page("document.querySelector('.feedback.error')?.textContent ?? document.querySelector('#run-status')?.textContent")) })
   }
 
   const network = []
@@ -346,12 +347,30 @@ try {
   await status('通过')
   const ordinaryRun = await persisted()
   assert.equal(ordinaryRun.mode, 'DIRECT')
+  assert.equal(ordinaryRun.judgedBy, 'client')
+  assert.equal(ordinaryRun.score, 100)
   assert.equal(ordinaryRun.reported.modelId, 'example-model')
   assert.equal(ordinaryRun.reported.finishReason, 'stop')
   assert.ok(Number.isInteger(ordinaryRun.reported.durationMs))
   assert.deepEqual(resultState(ordinaryRun), resultState(previous))
   assert.deepEqual(JSON.parse(lastModel(primary).body), { model: 'example-model', messages: directPreview, stream: false })
   assert.deepEqual(ordinaryRun.messages, directPreview)
+
+  const countCalls = () => primary.records.filter(row => row.method === 'POST').length
+  const beforeReview = countCalls()
+  await clickText('AI 点评')
+  await waitFor("document.body.innerText.includes('确认发送练习内容')", 'review consent')
+  await clickText('取消')
+  assert.equal(countCalls(), beforeReview)
+  await clickText('AI 点评')
+  modelOutput = 'Review test: clarify the output format.'
+  await clickText('同意并调用一次')
+  await waitFor("document.body.innerText.includes('Review test: clarify')", 'feedback returned')
+  assert.equal(countCalls(), beforeReview + 1)
+  assert.equal(JSON.parse(JSON.parse(lastModel(primary).body).messages[1].content).output, ordinaryRun.rawOutput)
+  assert.deepEqual(resultState(await persisted()), resultState(ordinaryRun))
+  modelOutput = raw
+  console.log('PASS feedback requires explicit consent and leaves the grade unchanged')
 
   await settingsOpen()
   await page("document.querySelector('#model-stream').click()")
@@ -362,7 +381,7 @@ try {
   assert.notEqual(await runId(), ordinaryRun.runId)
   assert.deepEqual(resultState(await persisted()), resultState(previous))
   assert.deepEqual(JSON.parse(lastModel(primary).body), { model: 'example-model', messages: directPreview, stream: true })
-  console.log('PASS real browser, Java and SQLite grade matching JSON, SSE, file and paste byte-for-byte')
+  console.log('PASS real browser, browser grades and SQLite stores matching JSON, SSE, file and paste byte-for-byte')
 
   async function failResult({ data }) {
     const { method, params } = JSON.parse(data)
@@ -490,6 +509,7 @@ try {
     await saving
   }
   await confirmTarget(false)
+  await sleep(850) // A canceled change must not issue a delayed model-list request.
   assert.equal(other.records.length, 0)
   assert.equal(await page("JSON.stringify(localStorage).includes(location.hostname + ':' + " + new URL(primary.origin).port + ")"), true)
   await confirmTarget(true)
@@ -615,12 +635,21 @@ try {
   await waitFor("document.querySelector('#manual-output-error')", 'invalid paste rejected')
   await change('#manual-pasted', JSON.stringify([
     { runId: manualIds[0], rawOutput: fixtures[0].rawOutput },
+    { runId: manualIds[1], failed: true },
+  ]))
+  await clickText('全部判题')
+  await waitFor("document.querySelector('#manual-output-error')?.textContent.includes('只重试失败用例')", 'partial batch preserved')
+  const retryCommand = await page("document.querySelector('#manual-command').textContent")
+  assert.ok(!retryCommand.includes(manualIds[0]) && retryCommand.includes(manualIds[1]))
+  assert.equal(await page("document.querySelector('#batch-average strong')"), null)
+  await change('#manual-pasted', JSON.stringify([
     { runId: manualIds[1], rawOutput: case2Fixtures[0].rawOutput },
   ]))
   await clickText('全部判题')
   await waitFor("document.querySelector('#batch-summary')?.textContent.trim() === '已完成 2/2，通过 2 个。'", 'terminal batch graded')
   for (const id of manualIds) assert.equal((await (await fetch(`${origin}/api/runs/${id}`)).json()).verdict, 'PASSED')
-  console.log('PASS terminal run: one command for every case, one paste grades them all on the server')
+  assert.match(await page("document.querySelector('#batch-average').textContent"), /100\/100/)
+  console.log('PASS terminal batch: every result graded in the browser and persisted')
 
   await settingsOpen()
   await change('#model-base', primary.origin + '/api')
@@ -633,6 +662,7 @@ try {
   await page("document.querySelector('#run-all').click()")
   await waitFor("document.querySelector('#batch-summary')?.textContent.trim() === '已完成 2/2，通过 1 个。'", 'batch finished')
   assert.match(await page("document.querySelector('#batch-heading').closest('section').textContent"), /答案错误/)
+  assert.match(await page("document.querySelector('#batch-average').textContent"), /[0-9]+\/100/)
   console.log('PASS run all cases calls the model once per case and summarizes each verdict')
 
   if (previousRun) {

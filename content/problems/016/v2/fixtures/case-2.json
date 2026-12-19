@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "The dog can see a red hat.",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "The dog can fly.",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "allowedWords"
+    ]
+  }
+]

@@ -8,6 +8,9 @@ import { categoryLabel, difficultyLabel } from './labels'
 const props = defineProps<{ problems: ProblemSummary[]; progress: ProblemProgress[]; loading: boolean }>()
 defineEmits<{ open: [id: string] }>()
 
+const review = ref(false)
+const resume = computed(() => props.progress.filter(item=>item.casesAttempted && item.casesPassed < item.casesTotal)
+  .sort((a,b)=>b.lastAttemptAt-a.lastAttemptAt)[0])
 const query = ref('')
 const category = ref('')
 const difficulty = ref('')
@@ -27,11 +30,16 @@ const visible = computed(() => {
       const progress = props.progress.find(entry => entry.problemId === item.problemId)
       return { ...item, progress, done: !!progress && progress.casesPassed === progress.casesTotal }
     })
+    .filter(item => !review.value || (item.progress?.casesAttempted && !item.done))
 })
 </script>
 
 <template>
   <section class="catalog" :aria-label="t('题库', 'Problems')">
+    <div v-if="progress.length" class="actions">
+      <button v-if="resume" type="button" @click="$emit('open', resume.problemId)">{{ t('继续练习','Continue') }} · {{ resume.problemId }}</button>
+      <label><input type="checkbox" v-model="review"> {{ t('只看练过但未全部通过的题','Attempted but not passed') }}</label>
+    </div>
     <div class="filters" role="search">
       <label class="search">
         <span class="visually-hidden">{{ t('搜索题目', 'Search problems') }}</span>

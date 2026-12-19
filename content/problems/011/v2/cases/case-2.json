@@ -1,0 +1,28 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "caseText": "退款规则：尚未制作的订单允许退款，开始制作后拒绝。订单 B 尚未制作。顾客请求退款。"
+  },
+  "assertions": [
+    {
+      "id": "tags-in-order",
+      "op": "containsInOrder",
+      "words": [
+        "<reasoning>",
+        "</reasoning>",
+        "<answer>",
+        "</answer>"
+      ]
+    },
+    {
+      "id": "answer",
+      "op": "answer",
+      "label": {
+        "zh-CN": "退款结论",
+        "en": "Refund decision"
+      },
+      "expected": "通过"
+    }
+  ]
+}

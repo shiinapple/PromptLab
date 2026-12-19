@@ -94,11 +94,12 @@ public class PracticeController {
                 "messages", pack.problem().path("messages"),
                 "cases", pack.cases().stream().map(item -> Map.of(
                         "caseId", item.caseId(), "inputLocale", item.definition().path("inputLocale"),
-                        "variables", item.variables(),
+                        "variables", item.variables(), "assertions", item.assertions(),
                         "grading", item.assertions().isEmpty() ? "STRUCTURE_ONLY" : "RULES",
                         "checks", checkLabels(item.assertions(), locale),
                         "references", referenceLabels(item.definition().path("references"), locale))).toList(),
                 "outputMode", JudgeService.OutputMode.modeName(pack.problem()));
+        if (pack.schema() != null) detail.put("schema", pack.schema());
         if (text.has("i18n")) detail.put("i18n", text.path("i18n"));
         return ok(detail);
     }
@@ -174,7 +175,7 @@ public class PracticeController {
         String failure = null;
         switch (status) {
             case "COMPLETED" -> {
-                fields(result, Set.of("status", "rawOutput", "reported"));
+                fields(result, Set.of("status", "rawOutput", "reported", "judgement"));
                 raw = string(result.path("rawOutput"), JudgeService.MAX_OUTPUT_BYTES);
                 if (raw.isBlank()) throw new PracticeError(422, "INVALID_RESULT");
             }
@@ -187,7 +188,7 @@ public class PracticeController {
             default -> throw new PracticeError(422, "INVALID_RESULT");
         }
         Map<String, Object> reported = result.has("reported") ? reported(result.path("reported")) : Map.of();
-        return ok(runs.submit(owner, id, new PracticeRuns.Submission(status, raw, failure, reported)));
+        return ok(runs.submit(owner, id, new PracticeRuns.Submission(status, raw, failure, reported, result.get("judgement"))));
     }
 
     private static Map<String, Object> reported(JsonNode node) {

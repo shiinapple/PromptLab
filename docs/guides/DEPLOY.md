@@ -11,6 +11,7 @@
   data/                        数据库，属主 promptlab，仅此目录可写
   backups/                     每日备份（700）
 /etc/promptlab/runtime.env     应用与备份共用的环境文件
+/etc/promptlab/mail.env        仅应用读取的 SMTP 配置（可选，600）
 /etc/promptlab/check.env       巡检配置（含告警 webhook，600）
 ```
 
@@ -41,15 +42,25 @@ PROMPTLAB_BACKUP_DIRECTORY=/opt/promptlab/backups
 
 从旧布局（JAR 直接放在 `/opt/promptlab/`）迁移：先把 `PROMPTLAB_JAR` 改为 `current/` 下的路径，再执行一次 `release.sh`。首次发布没有上一版本，失败时不会自动回滚，需手动恢复旧 `PROMPTLAB_JAR`。
 
+## 上线前检查
+
+发布包必须同时包含对应前端与后端。本次 COMPLETED 新增必填 judgement。切换后让已打开的页面刷新再提交，旧页面缺少成绩会被拒绝。回滚时也要配对恢复。构建机需 Java 21、Node 22.12+、Chrome、Python 3、Bash 和 zsh。打包脚本先执行后端验证、前端类型检查和单测，再对构建结果运行三个浏览器套件。CI 不会直接部署。
+
+1. 比对目标主机 current 链接、RELEASE、实际 JAR 与构建产物的摘要。旧版日期和前端脚本片段不足以证明后端版本。
+2. 在主机检查 Nginx 配置，确认真实来源地址、限频和日志文件权限。模板访问日志只保留时间、方法、状态、字节数和耗时。错误日志与 journal 需另行抽查。用两个独立来源验证限频互不影响。
+3. 邮件默认关闭。按[示例](../../deploy/systemd/mail.env.example)在主机填写 SMTP 和公开域名，权限 root:root 0600。启用后重启应用，检查 auth/options，再用专用测试邮箱验证送达、域名、过期与单次使用。注册直接登录，验证邮件不阻塞练习。无需在主机配置模型 Key。
+4. 核对最近备份能在独立目录恢复。准备好旧前端、旧 JAR 和匹配的数据库版本。回滚到注销前的备份时应先隔离数据库并复核已删除账号，避免旧数据重新对外可见。
+5. 在 HTTPS 页面用测试账号完成注册、引导、练习、退出重登、历史、注销。模型实测另行授权。记录浏览器、网关、调用模式与结果，不保存凭据。
+
 ## 日常发布
 
 ```sh
 /opt/promptlab/current/deploy/release/release.sh /root/promptlab-<id>.tar.gz
 ```
 
-**注意：备份目录只保留最新 7 份（含发布前备份和手动备份）。** 发布前如要长期保留某份旧备份，先复制到备份目录之外；密集发布会更快挤掉旧备份。
+**注意：备份目录只保留最新 7 份（含发布前备份和手动备份）。** 密集发布会更快挤掉旧备份。换库和额外临时副本需登记，确认恢复成功后及时清理，最长保留 14 天。
 
-依次：解包 → 通过 `promptlab-backup.service` 做发布前备份（失败则不切换）→ 切换 `current` → 重启 → 90 秒内轮询 `/api/health`。健康检查不过会自动切回上一版本并以非零退出。保留最近 5 个版本。
+依次：解包 → 通过 `promptlab-backup.service` 做发布前备份（服务失败或未发现新增的非空备份文件时不切换）→ 切换 `current` → 重启 → 90 秒内轮询 `/api/health`。健康检查不过会自动切回上一版本并以非零退出。保留最近 5 个版本。
 
 ## 回滚
 
@@ -64,6 +75,12 @@ PROMPTLAB_BACKUP_DIRECTORY=/opt/promptlab/backups
 ## 巡检与告警
 
 `promptlab-check.timer` 每 5 分钟运行 [promptlab-check.sh](../../deploy/monitor/promptlab-check.sh)：健康接口、数据盘用量（默认 ≥85%）、最新备份年龄（默认 ≥26 小时）、备份任务失败、应用日志中的 ERROR。问题集合变化时推送一次，持续失败每 6 小时重复，恢复时再推送一次。配置见 [check.env.example](../../deploy/monitor/check.env.example)，支持企业微信、钉钉、飞书和通用 `{"text":…}` webhook；未配置 webhook 时只写 journal（`journalctl -u promptlab-check`）。
+
+巡检发现 data 下的 replaced-* 或 restore-* 目录超过 13 天会告警，不会自行删除。发送失败时保留上次成功状态，下个周期重试。外部手工副本需单独核对。可在仓库根目录运行 `bash deploy/monitor/test-check.sh` 验证模拟告警状态变化。
+
+## 本地发布脚本回归
+
+执行 `bash deploy/release/test-release.sh`。使用临时目录和模拟服务，验证首次发布、生成新备份后切换、健康失败自动回滚、缺少新备份拒绝切换和手动版本回退。这里没有启动真实服务或替换数据库。线上仍需独立验证主机权限、systemd 和恢复结果。
 
 ## 演练记录（2026-12-01，本机容器，非 lab）
 

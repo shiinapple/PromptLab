@@ -1,0 +1,21 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "todoText": "1. 陈雨：补货。2. 周青：联系供货商。"
+  },
+  "assertions": [
+    {
+      "id": "owners",
+      "op": "owners",
+      "label": {
+        "zh-CN": "每行一位负责人和任务",
+        "en": "One owner and task per line"
+      },
+      "words": [
+        "陈雨",
+        "周青"
+      ]
+    }
+  ]
+}

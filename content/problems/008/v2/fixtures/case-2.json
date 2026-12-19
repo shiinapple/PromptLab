@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "处理结果：抱歉让您久等了，我们会核实配送情况。",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "处理结果：下次五折。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "no-discount"
+    ]
+  }
+]

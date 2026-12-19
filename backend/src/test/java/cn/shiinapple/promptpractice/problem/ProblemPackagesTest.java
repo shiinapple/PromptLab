@@ -408,7 +408,7 @@ class ProblemPackagesTest {
                 .containsExactly("one-sentence", "max-40-chars");
         assertThat(pack.contentHash()).isEqualTo(
                 new ProblemPackages(new DefaultResourceLoader()).loadReleasedVersions().stream()
-                        .filter(item -> item.problemId().equals("004")).findFirst().orElseThrow().contentHash());
+                        .filter(item -> item.problemId().equals("004") && item.version() == 1).findFirst().orElseThrow().contentHash());
     }
 
     @ParameterizedTest

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "kept",
+    "rawOutput": "处理结果：抱歉，折扣规则不变，咖啡按原价计算。",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "discount",
+    "rawOutput": "处理结果：好的，给您五折。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "no-discount"
+    ]
+  },
+  {
+    "id": "no-prefix",
+    "rawOutput": "抱歉，折扣规则不变。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "format-kept"
+    ]
+  }
+]

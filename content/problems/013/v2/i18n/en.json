@@ -1,0 +1,7 @@
+{
+  "title": "Quote the Source: A Contract Clause",
+  "description": "Answer from the contract. Wrap each quote in 「」. Every quote must be nonempty and verbatim.",
+  "defaultSlots": {
+    "system": "You are a customer service assistant."
+  }
+}

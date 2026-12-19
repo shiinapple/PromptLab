@@ -151,8 +151,20 @@ class AccountSettingsIntegrationTest {
                 verify(mailer, times(1)).send(eq(email), anyString(), anyString());
                 assertEquals(1, jdbc.sql("SELECT COUNT(*) FROM email_tokens").query(Integer.class).single());
 
+                assertEquals(202, send(http, "POST", "/api/auth/password/forgot", csrf(http, null),
+                        Map.of("email", email)).status());
+                assertEquals(1, jdbc.sql("SELECT COUNT(*) FROM email_tokens WHERE purpose = 'RESET_PASSWORD'")
+                        .query(Integer.class).single());
+                String updated = "changed-password-123";
+                assertEquals(204, send(http, "POST", "/api/me/password", session,
+                        Map.of("currentPassword", PASSWORD, "newPassword", updated)).status());
+                assertEquals(0, jdbc.sql("SELECT COUNT(*) FROM email_tokens WHERE purpose = 'RESET_PASSWORD'")
+                        .query(Integer.class).single());
+                assertEquals(1, jdbc.sql("SELECT COUNT(*) FROM email_tokens WHERE purpose = 'VERIFY_EMAIL'")
+                        .query(Integer.class).single());
+
                 String next = "next-" + UUID.randomUUID() + "@example.test";
-                var changed = send(http, "POST", "/api/me/email", session, Map.of("email", next, "password", PASSWORD));
+                var changed = send(http, "POST", "/api/me/email", session, Map.of("email", next, "password", updated));
                 assertEquals(200, changed.status());
                 assertFalse(changed.body().path("emailVerified").asBoolean());
                 // Exactly one pending token remains, and the verification mail went to the new address.

@@ -1,0 +1,7 @@
+{
+  "title": "Two Fixed Sections: Decisions and To-dos",
+  "description": "Edit the System Prompt so the model rewrites the weekly report below into two sections. Each heading starts its own line: \"决定：\" first, then \"待办：\". Grading checks that both line-start headings exist in that order.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

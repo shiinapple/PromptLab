@@ -1,0 +1,7 @@
+{
+  "title": "Audience: Two Versions of One Rule",
+  "description": "Write two nonempty versions starting on separate lines with 店员版： and 顾客版： in order. Avoid 规则 1, 内部 and SOP in the customer version. Maximum 200 characters.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

@@ -388,6 +388,8 @@ public class ProblemPackages {
                 base + "path must be a JSON Pointer");
         require(!rule.has("weight") || rule.path("weight").isNumber() && rule.path("weight").decimalValue().signum() > 0,
                 base + "weight must be a positive number");
+        require(!rule.has("dimension") || Set.of("format", "content", "constraints", "accuracy")
+                .contains(rule.path("dimension").stringValue("")), base + "Unknown scoring dimension");
         JsonNode normalize = rule.path("normalize");
         require(normalize.isMissingNode() || normalize.isArray()
                         && normalize.valueStream().allMatch(step -> Rules.NORMALIZERS.contains(step.stringValue(""))),
@@ -409,6 +411,8 @@ public class ProblemPackages {
             case "sentenceCount" -> rule.path("equals").isIntegralNumber() && rule.path("equals").intValue() >= 0;
             case "maxChars" -> rule.path("max").isIntegralNumber() && rule.path("max").intValue() >= 0;
             case "uniqueLines" -> true;
+            case "answer", "quoteFrom" -> nonBlank(expected);
+            case "owners", "checklist", "audience", "allowedWords" -> wordList(rule);
             case "matches" -> validPattern(rule.path("pattern"));
             case "length" -> Rules.LENGTH_UNITS.contains(rule.path("unit").stringValue("chars"))
                     && (rule.has("min") || rule.has("max")) && bounds(rule, "min", "max");

@@ -1,0 +1,38 @@
+{
+  "problemId": "006",
+  "version": 2,
+  "category": "writing",
+  "difficulty": "beginner",
+  "capability": "text",
+  "outputMode": "text",
+  "caseIds": [
+    "case-1",
+    "case-2"
+  ],
+  "slots": {
+    "system": {
+      "requiredVariables": []
+    }
+  },
+  "messages": [
+    {
+      "role": "system",
+      "parts": [
+        {
+          "type": "slot",
+          "name": "system"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "type": "caseVariable",
+          "name": "meetingNotes"
+        }
+      ]
+    }
+  ],
+  "requestParamAllowlist": []
+}

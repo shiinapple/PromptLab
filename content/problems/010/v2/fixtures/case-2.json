@@ -1,0 +1,14 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "{\"类别\":\"投诉\",\"优先级\":\"高\",\"摘要\":\"杯子破损\"}",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "invalid",
+    "rawOutput": "{}",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  }
+]

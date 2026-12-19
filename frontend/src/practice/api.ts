@@ -1,6 +1,8 @@
+import { evaluateCase } from '../judge/client.ts'
+import type { Plan, Dimension } from '../judge/judge.ts'
 /** 平台 REST API 的类型定义与调用封装（题目、运行、进度）。 */
 import type { Message, MessagePlan } from './messages'
-import { editableSlot } from './slot'
+import { editableSlot } from './slot.ts'
 import { apiErrorMessage, networkErrorMessage } from '../i18n/errors.ts'
 
 export type Grading = 'STRUCTURE_ONLY' | 'RULES'
@@ -15,6 +17,9 @@ export type ProblemSummary = {
 export type Problem = MessagePlan & {
   problemId: string
   version: number
+  outputMode: Plan['outputMode']
+  schema?: Plan['schema']
+  i18n?: {hint?: string}
   publishedVersion: number
   title: string
   description: string
@@ -27,6 +32,7 @@ export type CheckName = { id: string; label: string }
 export type ProblemCase = {
   caseId: string
   inputLocale: string
+  assertions: Plan['assertions']
   grading: Grading
   variables: Record<string, string>
   checks?: CheckName[]
@@ -36,7 +42,7 @@ export type ProblemCase = {
 /** 参考答案的相似度只是学习参考，不影响判定。 */
 export type ReferenceMatch = { id: string; output: string; similarity: number }
 
-export type Check = { id: string; path: string; status: 'PASS' | 'FAIL' | 'WARN'; code: string; expected: unknown; actual: unknown }
+export type Check = { dimension?: Dimension; id: string; path: string; status: 'PASS' | 'FAIL' | 'WARN'; code: string; expected: unknown; actual: unknown }
 export type RunMode = 'D0' | 'DIRECT'
 export type RunFailure = 'TIMEOUT' | 'UPSTREAM_ERROR' | 'TRUNCATED' | 'PROTOCOL_ERROR'
 export type DirectReport = { modelId: string; finishReason: 'stop'; durationMs: number }
@@ -47,12 +53,14 @@ export type Run = {
   caseId: string
   mode: RunMode
   status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'CANCELED' | 'EXPIRED'
+  createdAt: string
   expiresAt: string
   messages: Message[]
   requestParams: Record<string, never>
   rawOutput: string | null
   verdict: 'PASSED' | 'FORMAT_ERROR' | 'WRONG_ANSWER' | null
   checks: Check[] | null
+  judgedBy?: 'client' | 'server'
   score?: number | null
   references?: ReferenceMatch[] | null
   reported: DirectReport | null
@@ -86,7 +94,10 @@ export async function getJson<T>(path: string, options?: RequestInit): Promise<T
     if (error.code === 'AUTH_REQUIRED') authListeners.forEach(listener => listener())
     throw error
   }
-  if (response.status === 204) return undefined as T
+  // Registration creates the session with an empty 201. Other 201 responses carry JSON.
+  if (response.status === 204 || (response.status === 201 && path === '/api/auth/register')) {
+    return undefined as T
+  }
   return response.json()
 }
 
@@ -132,7 +143,7 @@ export function readProblem(id: string, locale: Locale, version?: number) {
   if (version !== undefined) params.set('version', String(version))
   return getJson<Problem>(`/api/problems/${encodeURIComponent(id)}?${params}`)
 }
-export type ProblemProgress = { problemId: string; version: number; casesTotal: number; casesPassed: number; score: number }
+export type ProblemProgress = { problemId: string; version: number; casesTotal: number; casesPassed: number; score: number | null; casesAttempted: number; lastAttemptAt: number }
 export const readProgress = () => getJson<{ items: ProblemProgress[] }>('/api/progress')
 export const readRun = (id: string) => getJson<Run>(`/api/runs/${encodeURIComponent(id)}`)
 
@@ -146,6 +157,12 @@ export type RunResult = { status: 'COMPLETED'; rawOutput: string; reported?: Dir
   | { status: 'FAILED'; failureCode: RunFailure }
   | { status: 'CANCELED' }
 
-export function submitResult(id: string, result: RunResult) {
-  return post<Run>(`/api/runs/${encodeURIComponent(id)}/result`, result)
+export async function submitResult(frozen: Run, result: RunResult, problem: Problem | undefined) {
+  const path = `/api/runs/${encodeURIComponent(frozen.runId)}/result`
+  if (result.status !== 'COMPLETED') return post<Run>(path, result)
+  // 切题后仍可提交上一次冻结的运行，规则必须取自那次运行的版本。
+  const source = problem?.problemId === frozen.problemId && problem.version === frozen.version
+    ? problem : await readProblem(frozen.problemId, 'zh-CN', frozen.version)
+  const judgement = await evaluateCase(source, frozen.caseId, result.rawOutput)
+  return post<Run>(path, { ...result, judgement })
 }

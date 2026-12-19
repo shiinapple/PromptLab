@@ -1,0 +1,32 @@
+[
+  {
+    "id": "in-order",
+    "rawOutput": "决定：\n下周起试行新排班。\n待办：\n1. 王敏周四前整理新品方案。\n2. 李强周五前确认咖啡豆采购。",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "reversed",
+    "rawOutput": "待办：\n1. 王敏周四前整理新品方案。\n决定：\n下周起试行新排班。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "heading-order"
+    ]
+  },
+  {
+    "id": "inline-not-heading",
+    "rawOutput": "本周决定：试行新排班。待办：王敏周四前整理新品方案。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "heading-order"
+    ]
+  },
+  {
+    "id": "missing-todo",
+    "rawOutput": "决定：\n下周起试行新排班。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "heading-order"
+    ]
+  }
+]

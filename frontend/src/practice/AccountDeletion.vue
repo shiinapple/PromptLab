@@ -42,15 +42,15 @@ async function submit() {
     <h3 id="deletion-heading">{{ t('删除账号', 'Delete account') }}</h3>
     <p class="help">
       {{ t(
-        '确认后，账号、草稿、设置、运行记录和归档会立即从在线数据中删除，无法恢复，也无法撤回。已有备份可能在 7 天保留窗口内仍含该账号数据。',
-        'Once you confirm, your account, drafts, settings, runs, and archives are deleted from live data immediately. This cannot be recovered or withdrawn. Existing backups may still contain this account for their 7-day retention window.',
+        '确认后，账号、草稿、设置、运行记录和归档会立即从在线数据中删除，无法恢复，也无法撤回。日常备份保留最近 7 份，运维临时备份按隐私政策最多保留 14 天。',
+        'Once you confirm, your account, drafts, settings, runs, and archives are deleted from live data immediately. This cannot be recovered or withdrawn. We retain seven daily backups. Operational copies may remain for up to 14 days under the privacy policy.',
       ) }}
     </p>
 
     <template v-if="confirming">
       <label class="field">
         <input v-model="understood" type="checkbox" :disabled="busy" />
-        {{ t('我已了解删除后数据无法恢复，且备份可能在 7 天内仍保留该数据。', 'I understand the data cannot be recovered, and backups may keep it for 7 days.') }}
+        {{ t('我已了解删除后数据无法恢复，且备份可能在 14 天内仍保留该数据。', 'I understand the data cannot be recovered, and backups may keep it for up to 14 days.') }}
       </label>
       <div class="actions">
         <button type="button" :disabled="busy" @click="confirming = false">{{ t('取消', 'Cancel') }}</button>

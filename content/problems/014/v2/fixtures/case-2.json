@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "负责人：通过\n日期：通过\n数字：通过\n结论：未通过",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "负责人：通过\n日期：通过",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "checklist"
+    ]
+  }
+]

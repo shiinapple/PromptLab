@@ -7,7 +7,6 @@ import { modelMessage } from './copy'
 /** 模型连接：保存的配置、直连传输层，以及防止 Key 混进 Prompt 和正文。 */
 export function useConnection() {
   const store = new ConnectionStore(browserStorage('localStorage'), browserStorage('sessionStorage'), location.origin)
-  store.selectAccount('local-practice')
   const connection = shallowRef(store.profile)
   const transport = new DirectTransport(location.origin)
 

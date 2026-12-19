@@ -1,0 +1,8 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "taskText": "小陈下周二前归档发票，优先级中。"
+  },
+  "assertions": []
+}

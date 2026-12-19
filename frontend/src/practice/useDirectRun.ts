@@ -9,17 +9,20 @@ import { modelMessage, t } from '../model/copy'
 export type DirectStage = 'request' | 'saving'
 
 /** 浏览器直连：发请求、接收流、停止，再把结果交给平台保存。 */
-export function useDirectRun(run: Ref<Run | undefined>, error: Ref<FeedbackMessage | undefined>, store: ConnectionStore, transport: DirectTransport) {
+export function useDirectRun(run: Ref<Run | undefined>, error: Ref<FeedbackMessage | undefined>, store: ConnectionStore, transport: DirectTransport, problem: Ref<import('./api').Problem | undefined>) {
   const text = ref('')
   const stage = ref<DirectStage>()
   const seconds = ref(0)
   const request = shallowRef<ReturnType<typeof makeRequest>>()
   // 已经拿到、但平台还没保存成功的结果。重试只重新保存，不会再次请求模型。
-  const pending = shallowRef<{ id: string; result: RunResult }>()
+  const pending = shallowRef<{ frozen: Run; result: RunResult }>()
   const lastFailure = shallowRef<ModelError>()
   let controller: AbortController | undefined
 
   function reset() {
+    controller?.abort()
+    controller = undefined
+    stage.value = undefined
     text.value = ''
     request.value = undefined
     pending.value = undefined
@@ -41,7 +44,7 @@ export function useDirectRun(run: Ref<Run | undefined>, error: Ref<FeedbackMessa
         model: profile.model, stream: profile.stream, messages: frozen.messages,
       }, {
         signal: abort.signal,
-        onText: received => { text.value = received },
+        onText: received => { if (controller === abort) text.value = received },
       })
       abort.signal.throwIfAborted()
       text.value = response
@@ -51,6 +54,7 @@ export function useDirectRun(run: Ref<Run | undefined>, error: Ref<FeedbackMessa
         reported: { modelId: profile.model, finishReason: 'stop', durationMs: Math.round(performance.now() - started) },
       }
     } catch (err) {
+      if (controller !== abort) return
       const failure = abort.signal.aborted ? new ModelError('CANCELED')
         : err instanceof ModelError ? err : new ModelError('PROTOCOL_ERROR')
       lastFailure.value = failure
@@ -59,9 +63,9 @@ export function useDirectRun(run: Ref<Run | undefined>, error: Ref<FeedbackMessa
         : { status: 'FAILED', failureCode: failure.failureCode }
     } finally {
       clearInterval(clock)
-      controller = undefined
+      if (controller === abort) controller = undefined
     }
-    pending.value = { id: frozen.runId, result }
+    pending.value = { frozen, result }
     await save()
   }
 
@@ -70,11 +74,16 @@ export function useDirectRun(run: Ref<Run | undefined>, error: Ref<FeedbackMessa
     if (!attempt) return
     stage.value = 'saving'
     try {
-      run.value = await submitResult(attempt.id, attempt.result)
+      const saved = await submitResult(attempt.frozen, attempt.result, problem.value)
+      if (pending.value !== attempt) return
+      run.value = saved
       pending.value = undefined
     } catch (err) {
+      if (pending.value !== attempt) return
       if (err instanceof ApiError && (err.code === 'RUN_EXPIRED' || err.code === 'RESULT_CONFLICT')) {
-        run.value = await readRun(attempt.id).catch(() => run.value)
+        const latest = await readRun(attempt.frozen.runId).catch(() => run.value)
+        if (pending.value !== attempt) return
+        run.value = latest
         if (run.value?.status !== 'PENDING') pending.value = undefined
       }
       const requestError = error.value

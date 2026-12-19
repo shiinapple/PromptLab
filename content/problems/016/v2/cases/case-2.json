@@ -1,0 +1,53 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "topic": "围绕狗和帽子写一句或几句英文。"
+  },
+  "assertions": [
+    {
+      "id": "length-limit",
+      "op": "maxChars",
+      "max": 120
+    },
+    {
+      "id": "allowedWords",
+      "op": "allowedWords",
+      "label": {
+        "zh-CN": "仅用词表中的单词",
+        "en": "Vocabulary only"
+      },
+      "words": [
+        "the",
+        "a",
+        "cat",
+        "dog",
+        "sun",
+        "run",
+        "big",
+        "red",
+        "see",
+        "is",
+        "it",
+        "we",
+        "go",
+        "to",
+        "in",
+        "on",
+        "and",
+        "can",
+        "hat",
+        "bed",
+        "fun",
+        "up",
+        "down",
+        "not",
+        "you",
+        "he",
+        "she",
+        "so",
+        "yes"
+      ]
+    }
+  ]
+}

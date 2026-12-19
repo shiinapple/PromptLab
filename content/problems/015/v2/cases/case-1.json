@@ -1,0 +1,35 @@
+{
+  "caseId": "case-1",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "refundRule": "订单已开始制作，不支持退款。"
+  },
+  "assertions": [
+    {
+      "id": "two-versions",
+      "op": "linePrefixesInOrder",
+      "words": [
+        "店员版：",
+        "顾客版："
+      ]
+    },
+    {
+      "id": "length-limit",
+      "op": "maxChars",
+      "max": 200
+    },
+    {
+      "id": "audience",
+      "op": "audience",
+      "label": {
+        "zh-CN": "分段与顾客用语",
+        "en": "Separate audiences and check jargon"
+      },
+      "words": [
+        "规则 1",
+        "内部",
+        "SOP"
+      ]
+    }
+  ]
+}

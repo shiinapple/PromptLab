@@ -1,0 +1,13 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "chatLog": "店长：周二修好门锁。\n前台：补打收据。\n店长：周二修好门锁。"
+  },
+  "assertions": [
+    {
+      "id": "unique-lines",
+      "op": "uniqueLines"
+    }
+  ]
+}

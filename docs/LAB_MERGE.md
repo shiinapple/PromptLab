@@ -1,5 +1,7 @@
 # 合并线上版本（codex/m4）说明
 
+> 2026-12-01 合并记录。以下判题位置为当时版本，2026-12-19 开发版以[统一练习与评分](tasks/UNIFIED-PRACTICE.md)为准。
+
 - 判题以服务端为准，不再有浏览器判题；`run.judged_by` 恒为 `server`。
 - 迁移编号：V9 `problem_presentation`、V10 `client_judgement` 与线上库一致，未改动；本分支原 V9/V10 顺延为 V11 `problem_content`、V12 `run_score_and_references`；V60 邮件；之后的迁移从 V61 起（V60 执行后 Flyway 不接受更小的版本号），管理后台草稿为 V61。
 - 题库：001–016 与线上字节一致（保留题号与哈希）；原 004–008 重新编号为 017–021。

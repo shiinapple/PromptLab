@@ -1,6 +1,6 @@
 # 课程题包后端白名单（发给 Codex）
 
-状态：TODO（2026-11-29 由 Claude 下发）
+课程白名单现已覆盖 004–016。当前版本见[统一练习](UNIFIED-PRACTICE.md)。以下保留 2026-11-29 的原始需求。
 
 依据：[课程题目规格](../design/LESSON_PROBLEMS.md) 第一批（第 2、5、7、11 课）· [判题规则](../design/JUDGE.md) · [题包契约](../design/PROBLEMS.md#正式题目包与版本契约)。
 

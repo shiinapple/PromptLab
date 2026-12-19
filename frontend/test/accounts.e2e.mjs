@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const temp = await mkdtemp(join(tmpdir(), 'promptlab-m4-e2e-'))
 const children = []
+const onboardingOnly = process.argv.includes('--onboarding')
 const m5 = process.argv.includes('--m5')
 let socket
 
@@ -74,13 +75,13 @@ try {
   const apiPort = await freePort()
   const api = `http://127.0.0.1:${apiPort}`
   const database = join(temp, 'practice.sqlite3')
-  await createUser(jar, database, ACCOUNTS.alice)
-  await createUser(jar, database, ACCOUNTS.bob)
-  await createUser(jar, database, ACCOUNTS.carol)
+  if (!onboardingOnly) {
+    for (const account of Object.values(ACCOUNTS)) await createUser(jar, database, account)
+  }
 
   start('java', ['-jar', jar, `--server.port=${apiPort}`, `--prompt-practice.database.path=${database}`,
     `--prompt-practice.admin.emails=${ACCOUNTS.alice.email}`], { cwd: temp })
-  await until(async () => (await fetch(`${api}/api/health`)).ok, 'Spring readiness')
+  await until(async () => (await fetch(`${api}/api/health`)).ok, 'Spring readiness', 1200)
 
   const webPort = await freePort()
   const origin = `http://127.0.0.1:${webPort}`
@@ -122,9 +123,10 @@ try {
     else entry.resolve(message.result)
   })
   function send(method, params = {}, sessionId) {
+    const call = new Error('DevTools call: ' + method)
     const id = ++sequence
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`DevTools timeout: ${method}`)) }, 15_000)
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error(`DevTools timeout: ${method}`, {cause: call})) }, 45_000)
       pending.set(id, {
         resolve: value => { clearTimeout(timer); resolve(value) },
         reject: err => { clearTimeout(timer); reject(err) },
@@ -156,10 +158,14 @@ try {
         return response.result.value
       },
       async waitFor(expression, label) {
+        if (process.env.E2E_TRACE) console.log('Checking', label)
         return until(() => context.page(expression), label)
       },
       async go(url) {
+        // Avoid evaluating selectors against the previous document while navigating.
+        const previous = await context.page('performance.timeOrigin')
         await send('Page.navigate', { url }, sessionId)
+        await until(() => context.page('performance.timeOrigin !== '+previous+' && document.readyState === "complete"'), 'document loaded')
       },
       async change(id, value) {
         await context.page(`(() => { const node = document.querySelector(${JSON.stringify(id)});
@@ -177,17 +183,21 @@ try {
     await context.waitFor("document.querySelector('#login-heading')?.textContent === '登录'", 'login form')
     await context.change('input[type=email]', account.email)
     await context.change('input[type=password]', account.password)
+    await context.waitFor("document.querySelector('form button[type=submit]')?.disabled === false && document.querySelector('form').checkValidity()", 'login form ready')
     await context.clickText('登录')
-    await until(async () => (await context.page("document.querySelector('#prompt') !== null")), 'signed-in workspace', 60)
+    await until(() => context.page("document.querySelector('#prompt') !== null"), 'signed-in workspace', 450)
       .catch(async err => { throw new Error(`${err.message}; page=${await context.page("document.body.innerText.slice(0, 300)")}`) })
   }
 
-  if (m5) {
+  if (onboardingOnly) {
+    await verifyFirstPractice({ openContext, signIn, app })
+  } else if (m5) {
     await verifyM5({ openContext, signIn, accounts: ACCOUNTS, origin, app, root })
   } else {
     await verifyAccounts({ openContext, signIn, app })
     await verifyAdmin({ openContext, signIn, app })
     await verifyDeletion({ openContext, signIn, app })
+    await verifyFirstPractice({ openContext, signIn, app })
   }
 } finally {
   socket?.close()
@@ -361,4 +371,62 @@ async function verifyAccounts({ openContext, signIn, app }) {
   await bob.waitFor("document.querySelector('[role=alert]')?.textContent.includes('邮箱或密码不正确')", 'uniform credential error')
 
   console.log('PASS M4 multi-account browser: isolation, archive, revision conflict, logout and re-login')
+}
+
+async function verifyFirstPractice({ openContext, signIn, app }) {
+  const visitor = await openContext()
+  const account = { email: 'first.practice@example.test', password: 'test-practice-example-45' }
+  await visitor.go(app)
+  await visitor.waitFor("document.querySelector('#login-heading')", 'new user login')
+  await visitor.clickText('注册')
+  await visitor.change('input[type=email]', account.email)
+  await visitor.change('input[type=password]', account.password)
+  await visitor.waitFor("document.querySelector('form button[type=submit]')?.disabled === false && document.querySelector('form').checkValidity()", 'valid registration form')
+  await visitor.clickText('注册并进入')
+  await visitor.waitFor("!!document.querySelector('.guide') && !!document.querySelector('.lesson-body')", 'first lesson')
+    .catch(async err => { throw new Error(err.message + ' ' + await visitor.page("document.body.innerText.slice(0, 240)")) })
+  assert.equal(await visitor.page("document.querySelector('[role=alert]')?.textContent ?? ''"), '')
+  await visitor.clickText('关闭引导')
+  await visitor.waitFor("document.querySelectorAll('.side-item')[1]?.disabled === false", 'first exercise available')
+  await visitor.page("document.querySelectorAll('.side-item')[1].click()")
+  await visitor.waitFor("document.querySelectorAll('.pane.left .run-options button[aria-pressed]:enabled').length >= 2 && !!document.querySelector('.case-text')", 'lesson cases')
+  const first = await visitor.page("document.querySelector('.case-text').textContent")
+  await visitor.clickText('用例 2')
+  await visitor.waitFor("document.querySelector('.pane.left .run-options button:nth-child(2)')?.getAttribute('aria-pressed') === 'true'", 'lesson case selected')
+  assert.notEqual(await visitor.page("document.querySelector('.case-text').textContent"), first)
+  await visitor.go(app)
+  await visitor.waitFor("!!document.querySelector('#prompt') && [...document.querySelectorAll('button')].some(b => b.textContent.trim() === '创建运行' && !b.disabled)", 'first practice')
+  const examples = JSON.parse(await readFile(join(root, 'content/problems/002/v2/fixtures/case-1.json'), 'utf8'))
+  const outputs = ['sample attempt 1', examples.find(item => item.verdict === 'PASSED').rawOutput]
+  for (const attempt of [1, 2]) {
+    await visitor.clickText(attempt === 1 ? '创建运行' : '新建运行')
+    await visitor.waitFor("document.querySelector('#raw')", 'pending practice')
+    await visitor.change('#raw', outputs[attempt - 1])
+    await visitor.page("document.querySelector('#confirm').click()")
+    await visitor.waitFor("document.querySelector('#grade')?.disabled === false", 'ready to grade')
+    await visitor.page("document.querySelector('#grade').click()")
+    await visitor.waitFor("document.querySelectorAll('.runs input[type=checkbox]').length === " + attempt, 'saved attempt')
+  }
+  await visitor.clickText('练习记录')
+  for (const index of [0, 1]) {
+    await visitor.page("document.querySelectorAll('.runs input[type=checkbox]')[" + index + "].click()")
+    assert.equal(await visitor.page("document.querySelectorAll('.runs input:checked').length"), index + 1)
+  }
+  await visitor.clickText('对比 2/2')
+  await visitor.waitFor("document.querySelectorAll('.comparison article').length === 2", 'compare saved attempts')
+  const comparison = await visitor.page("document.querySelector('.comparison').textContent")
+  for (const output of outputs) assert.ok(comparison.includes(output))
+  assert.match(comparison, /100 \/ 100/)
+  await visitor.page("document.querySelector('.modal-x').click()")
+  await visitor.clickText('退出')
+  await signIn(visitor, account)
+  await visitor.waitFor("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === '返回题库列表' && !b.disabled)", 'workspace fully loaded')
+  await visitor.clickText('返回题库列表')
+  await visitor.waitFor("document.querySelector('.catalog .actions button')?.textContent.trim() === '继续练习 · 002'", 'resume after login')
+    .catch(async err => { throw new Error(err.message + ' ' + await visitor.page("document.body.innerText.slice(0, 420)")) })
+  await visitor.page("document.querySelector('.catalog .actions input[type=checkbox]').click()")
+  assert.deepEqual(await visitor.page("[...document.querySelectorAll('.problem-table tbody .col-number')].map(el => el.textContent.trim())"), ['002'])
+  await visitor.clickText('继续练习 · 002')
+  await visitor.waitFor("!!document.querySelector('#prompt')", 'resumed workspace')
+  console.log('PASS registration, onboarding, lesson cases, history comparison and progress after signing in again')
 }

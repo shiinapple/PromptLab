@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "周二修门锁\n补打收据",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "修门锁\n修门锁",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "unique-lines"
+    ]
+  }
+]

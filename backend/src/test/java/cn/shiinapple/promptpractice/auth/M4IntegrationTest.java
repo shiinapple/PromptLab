@@ -323,6 +323,13 @@ class M4IntegrationTest {
         assertEquals(409, write("PUT", path, b, draftBody(2, 2, "attempt")).status);
         assertEquals(201, write("PUT", path, b, draftBody(2, 0, "other owner's text")).status);
         assertEquals("", get(path, a).body.path("draft").path("slots").path("user").asText());
+        var cleared = write("DELETE", path, a, Map.of("version", 2, "revision", 2));
+        assertEquals(200, cleared.status);
+        assertTrue(get(path, a).body.path("draft").isNull());
+        assertEquals(3, cleared.body.path("revision").asInt());
+        assertEquals(409, write("PUT", path, a, draftBody(2, 2, "stale")).status);
+        assertEquals(200, write("PUT", path, a, draftBody(2, 3, "new")).status);
+        assertEquals("other owner's text", get(path, b).body.path("draft").path("slots").path("user").asText());
         assertEquals("old text", get(path + "?version=1", a).body.path("draft").path("slots").path("user").asText());
     }
 
@@ -601,7 +608,7 @@ class M4IntegrationTest {
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, response.statusCode());
             assertEquals(200, write("POST", "/api/runs/" + run + "/result", session,
-                    Map.of("status", "COMPLETED", "rawOutput", response.body())).status);
+                    Map.of("status", "COMPLETED", "rawOutput", response.body(), "judgement", Map.of("verdict", "FORMAT_ERROR", "score", 0, "checks", java.util.List.of(Map.of("id","schema","status","FAIL"))))).status);
             int beforeArchive = calls.get();
             assertEquals(1, beforeArchive);
             assertEquals(201, write("POST", "/api/submissions", session, Map.of("runId", run)).status);
@@ -670,7 +677,7 @@ class M4IntegrationTest {
                 + "{\"length\":7,\"expectedValid\":true},{\"length\":11,\"expectedValid\":true},"
                 + "{\"length\":12,\"expectedValid\":true},{\"length\":13,\"expectedValid\":false}]}";
         assertEquals("PASSED", write("POST", "/api/runs/" + passed + "/result", a,
-                Map.of("status", "COMPLETED", "rawOutput", raw)).body.path("verdict").asText());
+                Map.of("status", "COMPLETED", "rawOutput", raw, "judgement", Map.of("verdict", "PASSED", "score", 100, "checks", java.util.stream.Stream.of("json","schema","case-count","unique-lengths","boundary-mapping").map(id -> Map.of("id", id, "status", "PASS")).toList()))).body.path("verdict").asText());
 
         var mine = get("/api/progress", a).body.path("items");
         JsonNode p002 = null;
@@ -678,7 +685,9 @@ class M4IntegrationTest {
         assertEquals(2, p002.path("version").asInt());
         assertEquals(2, p002.path("casesTotal").asInt());
         assertEquals(1, p002.path("casesPassed").asInt());
-        assertEquals(50, p002.path("score").asInt());
+        assertTrue(p002.path("score").isNull());
+        assertEquals(1, p002.path("casesAttempted").asInt());
+        assertTrue(p002.path("lastAttemptAt").asLong() > 0);
         for (JsonNode item : get("/api/progress", b).body.path("items")) {
             assertEquals(0, item.path("casesPassed").asInt());
         }
@@ -707,7 +716,7 @@ class M4IntegrationTest {
     }
 
     private Reply complete(Session session, String runId) throws Exception {
-        return write("POST", "/api/runs/" + runId + "/result", session, Map.of("status", "COMPLETED", "rawOutput", "{}"));
+        return write("POST", "/api/runs/" + runId + "/result", session, Map.of("status", "COMPLETED", "rawOutput", "{}", "judgement", Map.of("verdict", "FORMAT_ERROR", "score", 0, "checks", java.util.List.of(Map.of("id","schema","status","FAIL")))));
     }
 
     private Session login(User user) throws Exception {

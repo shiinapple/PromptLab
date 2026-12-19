@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { Problem } from './api'
 import { t } from '../i18n/locale'
+import PublicCases from './PublicCases.vue'
 import { useNarrow } from '../app/useNarrow'
 
 const props = defineProps<{
@@ -55,24 +56,7 @@ const paragraphs = computed(() => props.problem.description
           {{ t('旧版本', 'Previous version') }}
           <button type="button" :disabled="loading" @click="$emit('current')">{{ t('切回当前版本', 'Switch to current version') }}</button>
         </p>
-        <h3>{{ t('公开用例', 'Public cases') }}</h3>
-        <div v-if="problem.cases.length > 1" class="run-options" role="group" :aria-label="t('公开用例', 'Public cases')">
-          <button v-for="(item, index) in problem.cases" :key="item.caseId" type="button" :disabled="loading"
-            :aria-pressed="publicCase.caseId === item.caseId" @click="$emit('selectCase', item.caseId)">
-            {{ t('用例', 'Case') }} {{ index + 1 }}
-          </button>
-        </div>
-        <dl class="case-fields">
-          <template v-for="(value, name) in publicCase.variables" :key="name">
-            <dt>{{ name }}</dt>
-            <dd class="case-text">{{ value }}</dd>
-          </template>
-        </dl>
-        <dl class="facts meta">
-          <div><dt>{{ t('题号', 'No.') }}</dt><dd>{{ problem.problemId }}</dd></div>
-          <div><dt>{{ t('版本', 'Version') }}</dt><dd>v{{ problem.version }}</dd></div>
-          <div><dt>{{ t('用例', 'Case') }}</dt><dd>{{ publicCase.caseId }}</dd></div>
-        </dl>
+        <PublicCases :problem="problem" :public-case="publicCase" :loading="loading" @select-case="$emit('selectCase', $event)" />
       </div>
     </div>
     <div v-if="showHistory" v-show="tab === 'history'" class="history-tab">
@@ -92,14 +76,6 @@ const paragraphs = computed(() => props.problem.description
 .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .history-tab :deep(.panel) { border: 0; box-shadow: none; padding: 0; }
 .description p { margin: 0 0 8px; line-height: 1.75; }
-.case-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0 0 12px; }
-.case-fields dt { color: var(--muted); font-size: 12px; }
-.case-fields dd { margin: 0 0 8px; }
-.case-fields dd.case-text { margin-bottom: 0; }
-.facts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
-.facts div { display: inline-flex; gap: 4px; }
-.facts dt { color: var(--muted); }
-.facts dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
 @media (max-width: 48rem) {
   .problem { overflow: visible; }
 }

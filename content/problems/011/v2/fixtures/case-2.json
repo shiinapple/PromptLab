@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "<reasoning>尚未制作，满足退款条件。</reasoning>\n<answer>通过</answer>",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "<reasoning>尚未制作。</reasoning>\n<answer>拒绝</answer>",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "answer"
+    ]
+  }
+]

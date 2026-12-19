@@ -92,5 +92,21 @@ class WorkspaceController {
         return ResponseEntity.status(revision == 0 ? 201 : 200).body(new DraftResponse(draft));
     }
 
-    record DraftResponse(WorkspaceStore.Draft draft) {}
+    /** Clearing the text retains a revision marker so a stale tab cannot resurrect the draft. */
+    @org.springframework.web.bind.annotation.DeleteMapping(path = "/api/problems/{problemId}/draft",
+            consumes = MediaType.APPLICATION_JSON_VALUE)
+    DraftResponse clear(HttpServletRequest request, @PathVariable String problemId) throws IOException {
+        var body = ApiInput.read(request, 1024);
+        ApiInput.fields(body, Set.of("version", "revision"));
+        var pack = catalog.readPublished(problemId, ApiInput.integer(body.path("version"), 1, Integer.MAX_VALUE)).pack();
+        int revision = ApiInput.integer(body.path("revision"), 0, Integer.MAX_VALUE);
+        return new DraftResponse(store.saveDraft(Sessions.owner(request), problemId, pack.version(),
+                pack.cases().getFirst().caseId(), java.util.Map.of(), revision));
+    }
+
+    record DraftResponse(WorkspaceStore.Draft draft, long revision) {
+        DraftResponse(WorkspaceStore.Draft value) {
+            this(value == null || value.slots().isEmpty() ? null : value, value == null ? 0 : value.revision());
+        }
+    }
 }

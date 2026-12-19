@@ -81,7 +81,10 @@ export async function logout() {
 }
 
 export const readDraft = (problemId: string, version: number) =>
-  getJsonPublic<{ draft: Draft | null }>(`/api/problems/${encodeURIComponent(problemId)}/draft?version=${version}`)
+  getJsonPublic<{ draft: Draft | null; revision: number }>(`/api/problems/${encodeURIComponent(problemId)}/draft?version=${version}`)
+
+export const clearDraft = (id: string, version: number, revision: number) =>
+  send<{ revision: number }>('DELETE', `/api/problems/${encodeURIComponent(id)}/draft`, { version, revision })
 
 export function writeDraft(problemId: string, body: { version: number; caseId: string; slots: DraftSlots; revision: number }) {
   return send<{ draft: Draft }>('PUT', `/api/problems/${encodeURIComponent(problemId)}/draft`, body)

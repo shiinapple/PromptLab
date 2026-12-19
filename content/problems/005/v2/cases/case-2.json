@@ -1,0 +1,17 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "weeklyReport": "会议决定周末延长营业一小时。待办：陈雨更新海报。"
+  },
+  "assertions": [
+    {
+      "id": "heading-order",
+      "op": "linePrefixesInOrder",
+      "words": [
+        "决定：",
+        "待办："
+      ]
+    }
+  ]
+}

@@ -87,6 +87,17 @@ export function describeFailure(check: Check): string {
         `${actual.unexpectedCount} more items were not requested`))
       return parts.join(t('。', '. ')) + t('。', '.')
     }
+    case 'OWNERS': return t('每条待办都要单列，并保留对应负责人。','Keep one named owner per task.')
+    case 'QUOTE': return t('请用「」括住逐字摘录的非空原文。','Quote the exact source text inside 「」.')
+    case 'CHECKLIST': return t('请逐行列出负责人、日期、数字和结论，每项注明通过或未通过。','List each of the four required checks and its result.')
+    case 'AUDIENCE': return t('两个版本都需要正文，顾客版请去掉内部术语。','Fill both versions and remove internal jargon from the customer version.')
+    case 'SENTENCE_COUNT': return t(`需要 ${check.expected} 句，实际 ${check.actual} 句。`, `Expected ${check.expected} sentences, got ${check.actual}.`)
+    case 'MAX_CHARS': return t(`限 ${check.expected} 字，实际 ${check.actual} 字。`, `Limit: ${check.expected} characters, got ${check.actual}.`)
+    case 'MISSING_WORD': return t('缺少或顺序错误。','Missing or out of order. ') + list(check.actual)
+    case 'FORBIDDEN_WORD': return t('请去掉以下内容。','Remove the following. ') + list(check.actual)
+    case 'EMPTY': return t('至少写一行内容。','Write at least one line.')
+    case 'DUPLICATE_LINE': return t('有重复行。','Duplicate lines. ') + list(check.actual)
+    case 'WORD_LIST': return t('请只使用指定单词。','Use only the listed words.') + ' ' + show(check.actual)
     case 'ENUM': return t(`${check.path || '/'} 不是允许的取值。`, `${check.path || '/'} is not an allowed value.`)
     case 'ITEMS': return t(`${check.path || '/'} 的项数为 ${check.actual}，${bounds(check.expected)}。`,
       `${check.path || '/'} has ${check.actual} items; ${bounds(check.expected)}.`)

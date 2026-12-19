@@ -1,0 +1,35 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "refundRule": "未开始制作的订单可以全额退款。"
+  },
+  "assertions": [
+    {
+      "id": "two-versions",
+      "op": "linePrefixesInOrder",
+      "words": [
+        "店员版：",
+        "顾客版："
+      ]
+    },
+    {
+      "id": "length-limit",
+      "op": "maxChars",
+      "max": 200
+    },
+    {
+      "id": "audience",
+      "op": "audience",
+      "label": {
+        "zh-CN": "分段与顾客用语",
+        "en": "Separate audiences and check jargon"
+      },
+      "words": [
+        "规则 1",
+        "内部",
+        "SOP"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "title": "Constraint Priority: Keep the Owner",
+  "description": "Write one task per line, including its owner. Aim for 15 characters per line. Keeping the owner takes priority over length.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

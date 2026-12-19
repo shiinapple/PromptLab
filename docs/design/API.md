@@ -8,13 +8,13 @@
 |---|---|---|
 | M0 | GET /api/health | 200 最小就绪状态，未就绪 503；不含构建配置、数据路径或诊断详情 |
 | M1/M3 | GET /api/problems | 当前发布的题目摘要与版本，list 返回 `items`；M1 仅 002。可选 `locale` 查询参数（同上，缺省 `zh-CN`，其他值返回 400 `INVALID_LOCALE`），`title` 按该语言返回。 |
-| M1/M3 | GET /api/problems/{problemId} | 题目、当前版本、公开用例、编辑槽、预览模板和受信资产引用；按 zh-CN/en 返回展示文本。可选 `locale` 查询参数（`zh-CN` 或 `en`，缺省 `zh-CN`；其他值返回 400 `INVALID_LOCALE`）。响应含 `locale`。 |
+| M1/M3 | GET /api/problems/{problemId} | 题目、当前版本、公开用例、编辑槽、预览模板和受信资产引用；按 zh-CN/en 返回展示文本。可选 `locale` 查询参数（`zh-CN` 或 `en`，缺省 `zh-CN`；其他值返回 400 `INVALID_LOCALE`）。响应含 `locale`、`outputMode`、可选 `schema`、`cases[].assertions` 与可选 `i18n.hint`。 |
 | M1 | POST /api/runs（测试全部用例时由前端逐个用例调用，见 D21，接口不变） | `Idempotency-Key` 请求头，正文含 problemId、version、caseId、mode、slots、受限 requestParams；201 + Location，返回 runId、冻结消息、参数、status、expiresAt。相同意图重试 200。 |
 | M1 | POST /api/runs/{runId}/result | 提交完整正文或明确的故障/取消；200 返回终态与 feedback，重试与并发见数据模型。 |
 | M1 | GET /api/runs/{runId} | 本人快照与状态，已判题时含原文、verdict 和 checks。 |
 | M4 | GET /api/auth/csrf | 同源返回 token 与 headerName，允许匿名初始化会话。 |
 | M4 | POST /api/auth/login；POST /api/auth/logout | 登录接收 email、password，成功 204；退出使会话失效并返回 204。两者校验 CSRF。 |
-| M7 | POST /api/auth/register | 邮箱与密码注册（密码 12–256 字符）；启用邮件时异步发送验证邮件，验证不影响使用；成功 201 并直接建立会话。校验 CSRF，按来源 IP 每分钟 5 次限频；非法输入 400 `INVALID_REGISTRATION`，邮箱已存在 409 `EMAIL_ALREADY_EXISTS`。 |
+| M7 | POST /api/auth/register | 邮箱与密码注册（密码 12–256 字符）；启用邮件时异步发送验证邮件，验证不影响使用；成功返回空正文 201 并直接建立会话。校验 CSRF，按来源 IP 每分钟 5 次限频；非法输入 400 `INVALID_REGISTRATION`，邮箱已存在 409 `EMAIL_ALREADY_EXISTS`。 |
 | M4 | GET /api/me | 用户标识、显示信息与 `emailVerified`。无有效会话返回 401。 |
 | 邮件 | GET /api/auth/options | 匿名可读，返回 `{ "mail": boolean }`，前端据此显示“忘记密码”和验证提示。 |
 | 邮件 | POST /api/auth/email/verify | 匿名可调，正文 `{ token }`，成功 204；无效、已用或过期 400 `TOKEN_INVALID`。 |
@@ -28,7 +28,7 @@
 邮件相关端点都校验 CSRF，按来源 IP 共享每分钟 10 次限频（429 `RATE_LIMITED`）；邮件未启用时返回 404 `MAIL_DISABLED`。链接为 `<public-url>/#verify=<token>` 或 `#reset=<token>`：令牌放在片段里，不进服务器和 Nginx 日志，前端读取后立即从地址栏移除。令牌 32 字节随机数，库里只存 SHA-256；验证链接 24 小时、重置链接 30 分钟有效，单次使用，新链接替换同类旧链接。
 
 | M4 | GET/PATCH /api/settings | 读取或更新 locale 与允许的编辑器偏好。`locale` 仅接受 `zh-CN` 或 `en`，其他值（含非字符串）返回 400 `INVALID_LOCALE`。PATCH 返回保存后的记录。 |
-| M4 | GET/PUT /api/problems/{problemId}/draft | GET 可带 version，缺省取当前版，无草稿返回 `draft: null`。PUT 明确 version、caseId、slots、revision，创建返回 201，更新 200。旧版草稿可读取并复制到当前版。 |
+| M4 | GET/PUT/DELETE /api/problems/{problemId}/draft | GET 可带 version，缺省取当前版，无草稿返回 `draft: null`。PUT 明确 version、caseId、slots、revision，创建返回 201，更新 200。旧版草稿可读取并复制到当前版。 |
 | M4 | GET /api/problems/{problemId}/runs | 本人跨版本历史，按时间倒序分页，列表只含摘要。 |
 | M4 | POST /api/submissions；GET /api/submissions | 传 runId 归档已判题运行，201 或幂等 200；分页查看本人归档。 |
 | M4 | DELETE /api/submissions/{submissionId} | 移除本人归档标记，成功 204。 |
@@ -39,7 +39,7 @@ M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康�
 ## M4 设置、草稿与列表
 
 - `GET /api/settings` 返回 `{locale, editorPrefs, updatedAt}`。首次读取的默认值分别为 `zh-CN`、空对象和 `null`。PATCH 的 `locale` 非法时返回 400 `INVALID_LOCALE`（见下方错误表）；PATCH 合并已保存的偏好，允许 `fontSize`（12–32 的整数）、`tabSize`（2–8 的整数）和 `wordWrap`（布尔值）。
-- 草稿返回 `{draft}`，字段为 `problemId`、`version`、`caseId`、`slots`、`revision` 和 `updatedAt`。已发布的不同版本可各自读写，复制由客户端主动提交到目标版本。草稿未创建时，revision 冲突返回 `details.serverRevision: 0`。
+- GET 草稿返回 `{draft, revision}`。DELETE 提交 `{version, revision}`，清空正文并推进 revision，防止其他标签回写过期内容。草稿对象，字段为 `problemId`、`version`、`caseId`、`slots`、`revision` 和 `updatedAt`。已发布的不同版本可各自读写，复制由客户端主动提交到目标版本。草稿未创建时，revision 冲突返回 `details.serverRevision: 0`。
 - 运行历史和归档列表都支持 `limit`（默认 20，最大 100）和 `cursor`。历史按运行创建时间与运行 ID 倒序，归档按归档时间与归档 ID 倒序。同一游标限同一账号和列表筛选，进程重启后从第一页开始。无下一页时，`nextCursor` 为 `null`。
 - 两种列表的摘要字段一致，包含运行、题目及用例标识、模式、状态、判题结果、运行时间与归档标识/时间。POST 归档返回 `{submissionId, runId, submittedAt}`。
 
@@ -88,9 +88,11 @@ M1 到本地 M3 使用显式本地测试主体。M4 生产形态下，除健康�
 
 | 分支 | 接收字段 | 处理 |
 |---|---|---|
-| COMPLETED | `rawOutput` 必填、可选 `reported` | UTF-8 有界正文；普通格式错误与答案错误均生成已完成判题。D0 粘贴在 UI 显式确认完整。 |
+| COMPLETED | `rawOutput` 与 `judgement` 必填，可选 `reported` | UTF-8 有界正文；普通格式错误与答案错误均生成已完成判题。D0 粘贴在 UI 显式确认完整。 |
 | FAILED | `failureCode` 必填、可选 `reported` | 稳定枚举，例如 TIMEOUT、UPSTREAM_ERROR、TRUNCATED、PROTOCOL_ERROR；无正文、无判题。 |
 | CANCELED | 可选 `reported` | 服务端保存取消状态，无正文、无判题。 |
+
+`judgement` 包含 verdict、整数 score 与 checks，检查项总计最多 64 KiB。服务端校验运行绑定的检查项 ID 与状态，记录客户端来源和规则摘要，历史不重算。具体约定见[练习契约](../tasks/UNIFIED-PRACTICE.md)。
 
 `reported` 可包含有界的 modelId、安全枚举 finishReason、非负 durationMs 与 token 计数，缺失即未知。D0 模型标识可手填，测量条件可不同；不接收上游 URL、认证头、响应外壳、部分输出和规则覆写字段。响应使用 `status` 表示运行状态，以 `verdict` 和 `checks` 表示判题反馈，GET 和 POST result 使用同一结果投影。[模型接入](MODEL_INTEGRATION.md) · [判题标签](JUDGE.md) · [状态机与事务](DATA_MODEL.md#状态并发与删除)
 
@@ -147,20 +149,22 @@ M0 的 `GET /api/health` 在应用接受流量时返回 `200 {"status":"UP"}`。
 
 `FORMAT_ERROR` 和 `WRONG_ANSWER` 是判题结果，符合 API 载荷约束的作答正常返回 200。错误详情只返回预先允许的字段路径、枚举或安全数值，不含原始请求内容、SQL、栈、内部配置、模型地址和凭据。
 
-## 规划 P3–P5 新增
+## 判题反馈与学习进度
 
 | 端点 / 字段 | 说明 |
 |---|---|
-| `GET /api/problems/{id}` → `outputMode` | `json`、`json-lenient` 或 `text`，见 [JUDGE](JUDGE.md#判题-v2规划-p3) |
+| `GET /api/problems/{id}` → `outputMode` | `json`、`json-lenient` 或 `text`，见 [JUDGE](JUDGE.md#判题模式) |
 | `GET /api/problems/{id}` → `cases[].references` | 参考答案的 `[{id, label}]`，不含正文 |
 | 运行 → `score` | 0–100 的加权得分；未判题时为 `null` |
 | 运行 → `references` | `[{id, output, similarity}]`，参考答案正文与相似度，仅供对照，不影响判定；没有参考答案时为 `null` |
 | 运行 → `checks[].status` | 新增 `WARN`（如 `FENCE_STRIPPED`），不影响判定 |
-| `GET /api/progress` | 需登录。`{items: [{problemId, version, casesTotal, casesPassed, score}]}`：按每题当前发布版本统计已通过的公开用例数，`score` 为各用例最佳得分的平均值（没跑过的用例按 0 计）。只统计仍保留的运行，未归档运行按 D17 过期后不再计入 |
+| `GET /api/progress` | 需登录。`{items: [{problemId, version, casesTotal, casesPassed, casesAttempted, lastAttemptAt, score}]}`：按每题当前发布版本统计已通过的公开用例数，`score` 为各用例最佳得分的平均值（有未完成的用例时为 null，lastAttemptAt 为最后一次完成时间的毫秒时间戳，未练习为 0）。只统计仍保留的运行，未归档运行按 D17 过期后不再计入 |
 
 “运行全部用例”是前端功能：用同一个 Prompt 依次为每个公开用例创建直连运行并判题，每个用例单独调用一次模型，可以中途停止。
 
-## 管理后台（规划 P7）
+## 管理后台
+
+展示覆盖接口见[题目热更新](PROBLEM_WEAK_UPDATE.md)。
 
 仅 `PROMPT_PRACTICE_ADMIN_EMAILS`（逗号分隔，默认空）里的账号可用，其他账号一律 403；写请求同样需要会话 CSRF。
 

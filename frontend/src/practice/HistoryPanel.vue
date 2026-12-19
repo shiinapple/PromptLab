@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import CompareRuns from './CompareRuns.vue'
 import { ApiError } from './api'
 import { archiveRun, readArchive, readHistory, unarchive, type HistoryItem, type Page } from './account'
 import { t } from '../model/copy'
@@ -7,6 +8,14 @@ import { t } from '../model/copy'
 const props = defineProps<{ problemId: string; revision: number; busy: boolean }>()
 const emit = defineEmits<{ open: [runId: string] }>()
 
+const pair = ref<HistoryItem[]>([])
+const comparing = ref(false)
+function selectable(item: HistoryItem) {
+  const first = pair.value[0]
+  return !first || pair.value.some(x=>x.runId===item.runId) ||
+    (pair.value.length < 2 && item.version===first.version && item.caseId===first.caseId)
+}
+watch(() => props.problemId, () => { pair.value=[]; comparing.value=false })
 const runs = ref<HistoryItem[]>([])
 const runsNext = ref<string | null>(null)
 const archived = ref<HistoryItem[]>([])
@@ -100,8 +109,14 @@ watch(() => [props.problemId, props.revision], refresh, { immediate: true })
     <p v-if="error" class="feedback error" role="alert">{{ error }}</p>
     <h3>{{ t('本题运行', 'Runs for this problem') }}</h3>
     <p v-if="!runs.length" class="help">{{ t('暂无运行记录。', 'No runs yet.') }}</p>
+    <p v-if="runs.length" class="help">{{ t('勾选同版本、同用例的两次练习。','Pick two runs of the same version and case.') }}
+      <button type="button" :disabled="pair.length!==2" @click="comparing=true">{{ t('对比','Compare') }} {{ pair.length }}/2</button>
+    </p>
+    <CompareRuns v-if="comparing" :ids="pair.map(item=>item.runId)" @close="comparing=false" />
     <ul class="runs">
       <li v-for="item in runs" :key="item.runId">
+        <input v-if="item.status==='COMPLETED'" type="checkbox" v-model="pair" :value="item" :disabled="!selectable(item)"
+          :aria-label="t('选择练习','Select run')+' '+item.createdAt" />
         <span class="meta">v{{ item.version }} · {{ item.caseId }} · {{ modeLabel(item.mode) }} · {{ statusLabel(item) }}</span>
         <span class="row-actions">
           <button type="button" :disabled="busy" @click="emit('open', item.runId)">{{ t('打开', 'Open') }}</button>

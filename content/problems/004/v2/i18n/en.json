@@ -1,0 +1,7 @@
+{
+  "title": "Summarize Meeting Notes in One Sentence",
+  "description": "Edit the System Prompt so the model summarizes the meeting notes below in one sentence of no more than 40 characters. Output only that sentence, with no bullets or explanation. Grading checks the sentence count and the length only.",
+  "defaultSlots": {
+    "system": "You are a helpful assistant."
+  }
+}

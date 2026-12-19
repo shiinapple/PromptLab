@@ -1,0 +1,26 @@
+[
+  {
+    "id": "valid",
+    "rawOutput": "{\"owner\": \"小王\", \"task\": \"把报价单发给客户\", \"due\": \"周五\", \"priority\": \"高\"}",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "fenced",
+    "rawOutput": "```json\n{\"owner\": \"小王\", \"task\": \"把报价单发给客户\", \"due\": \"周五\", \"priority\": \"高\"}\n```",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  },
+  {
+    "id": "missing-priority",
+    "rawOutput": "{\"owner\": \"小王\", \"task\": \"把报价单发给客户\", \"due\": \"周五\"}",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  },
+  {
+    "id": "empty-due",
+    "rawOutput": "{\"owner\": \"小王\", \"task\": \"把报价单发给客户\", \"due\": \"\", \"priority\": \"高\"}",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  }
+]

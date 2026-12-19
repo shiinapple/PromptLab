@@ -30,9 +30,19 @@ log "Unpacked $ID (previous: ${PREVIOUS:-none})"
 # --- 3. Back up the database before anything changes (skipped on the very first release) ----------
 if [ -n "$PREVIOUS" ]; then
     log "Pre-release backup via $BACKUP_SERVICE"
-    $SYSTEMCTL start "$BACKUP_SERVICE" || die "Pre-release backup failed; nothing was switched"
     BACKUP_DIR=$(env_value PROMPTLAB_BACKUP_DIRECTORY)
-    LATEST=$(ls -1t "$BACKUP_DIR"/prompt-practice-*.sqlite3 2>/dev/null | awk "NR==1" || true)
+    [ -d "$BACKUP_DIR" ] || die "Backup directory is missing; nothing was switched"
+    before=("$BACKUP_DIR"/prompt-practice-*.sqlite3)
+    $SYSTEMCTL start "$BACKUP_SERVICE" || die "Pre-release backup failed; nothing was switched"
+    LATEST=
+    for candidate in "$BACKUP_DIR"/prompt-practice-*.sqlite3; do
+        [ -s "$candidate" ] && [ -f "$candidate" ] && [ ! -L "$candidate" ] || continue
+        for old in "${before[@]}"; do
+            if [ "$candidate" = "$old" ]; then continue 2; fi
+        done
+        if [ -z "$LATEST" ] || [ "$candidate" -nt "$LATEST" ]; then LATEST=$candidate; fi
+    done
+    [ -n "$LATEST" ] || die "No new backup found; nothing was switched"
     printf '%s\n' "$LATEST" > "$TARGET/PRE_RELEASE_BACKUP"
     log "Backup: ${LATEST:-unknown}"
 fi

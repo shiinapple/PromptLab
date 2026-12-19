@@ -95,6 +95,10 @@ export async function modelMock(allowedOrigin, raw) {
     records,
     behavior(value) { behavior = value },
     disconnected: () => disconnected,
-    close: () => new Promise(resolve => server.close(resolve)),
+    close: () => new Promise(resolve => {
+      // The cancellation fixture deliberately leaves a streaming response open.
+      server.close(resolve)
+      server.closeAllConnections()
+    }),
   }
 }

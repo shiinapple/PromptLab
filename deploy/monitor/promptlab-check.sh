@@ -6,7 +6,7 @@
 #          still failing, and once more on recovery. Without a webhook it only logs to the journal.
 # Exit:    0 when healthy, 1 when any check fails (so `systemctl status promptlab-check` shows it).
 #
-# All settings come from the environment (see promptlab-check.env.example); defaults suit /opt/promptlab.
+# All settings come from the environment (see check.env.example); defaults suit /opt/promptlab.
 set -uo pipefail
 
 HEALTH_URL=${HEALTH_URL:-http://127.0.0.1:18080/api/health}
@@ -43,12 +43,23 @@ elif [ "$used" -ge "$DISK_MAX_PERCENT" ]; then
 fi
 
 # --- 3. Newest backup must be recent -------------------------------------------------------------
-newest=$(find "$BACKUP_DIR" -maxdepth 1 -name 'prompt-practice-*.sqlite3' -printf '%T@\n' 2>/dev/null | sort -n | tail -n 1)
+newest=
+for backup in "$BACKUP_DIR"/prompt-practice-*.sqlite3; do
+    [ -f "$backup" ] || continue
+    if [ -z "$newest" ] || [ "$backup" -nt "$newest" ]; then newest=$backup; fi
+done
 if [ -z "$newest" ]; then
     fail "没有找到备份：$BACKUP_DIR"
 else
-    age_hours=$(( ($(date +%s) - ${newest%.*}) / 3600 ))
+    mtime=$(stat -c %Y "$newest" 2>/dev/null || stat -f %m "$newest") || exit 1
+    age_hours=$(( ($(date +%s) - mtime) / 3600 ))
     [ "$age_hours" -lt "$BACKUP_MAX_AGE_HOURS" ] || fail "最新备份已有 ${age_hours} 小时（阈值 ${BACKUP_MAX_AGE_HOURS}）"
+fi
+
+# Flag retained rollback copies before the published 14-day limit. Never remove data in a probe.
+if [ -d "$DATA_DIR" ] && find "$DATA_DIR" -maxdepth 1 -type d \( -name 'replaced-*' -o -name 'restore-*' \) \
+        -mmin +18720 -print -quit 2>/dev/null | grep -q .; then
+    fail "换库临时副本已超过 13 天，请在 14 天内核对并清理"
 fi
 
 # --- 4. Last backup run must not have failed -----------------------------------------------------
@@ -71,8 +82,10 @@ send_alert() {
         *)              body="{\"text\":\"$text\"}" ;;
     esac
     [ -n "$ALERT_WEBHOOK_URL" ] || return 0
-    curl -fsS --max-time 10 -H 'Content-Type: application/json' -d "$body" "$ALERT_WEBHOOK_URL" >/dev/null \
-        || echo "promptlab-check: webhook delivery failed" >&2
+    if ! curl -fs --max-time 10 -H 'Content-Type: application/json' -d "$body" "$ALERT_WEBHOOK_URL" >/dev/null; then
+        echo "promptlab-check: webhook delivery failed" >&2
+        return 1
+    fi
 }
 
 summary=$(printf '%s\n' "${problems[@]+"${problems[@]}"}")
@@ -83,7 +96,7 @@ mkdir -p "$(dirname "$STATE_FILE")"
 now=$(date +%s)
 
 if [ "${#problems[@]}" -eq 0 ]; then
-    if [ "$last_signature" != ok ]; then send_alert "已恢复正常"; fi
+    if [ "$last_signature" != ok ]; then send_alert "已恢复正常" || exit 1; fi
     echo "ok 0" > "$STATE_FILE"
     echo "promptlab-check: ok"
     exit 0
@@ -91,7 +104,7 @@ fi
 
 printf 'promptlab-check: %s\n' "${problems[@]}" >&2
 if [ "$signature" != "$last_signature" ] || [ $((now - last_sent)) -ge $((REPEAT_HOURS * 3600)) ]; then
-    send_alert "$summary"
+    send_alert "$summary" || exit 1
     last_sent=$now
 fi
 echo "$signature $last_sent" > "$STATE_FILE"

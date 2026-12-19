@@ -27,10 +27,14 @@ jobs:
           java-version: '21'
           cache: maven
       - run: ./mvnw -B -ntp clean verify
+      - name: Probe backup age and notification delivery
+        run: bash ../deploy/monitor/test-check.sh
+      - name: Rehearse deployment failure and rollback in a temporary directory
+        run: bash ../deploy/release/test-release.sh
 
   frontend:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: frontend
@@ -45,3 +49,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Package local API for browser tests
+        working-directory: backend
+        run: ./mvnw -B -ntp -DskipTests package
+      - name: Browser checks with isolated SQLite and mock model
+        run: npm run test:e2e && npm run test:accounts && npm run test:m5

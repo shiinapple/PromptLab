@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "决定：周末延长营业一小时。\n待办：陈雨更新海报。",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "待办：陈雨更新海报。\n决定：延长营业。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "heading-order"
+    ]
+  }
+]

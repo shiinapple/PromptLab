@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "陈雨：补货\n周青：联系供货商",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "陈雨和周青负责全部待办",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "owners"
+    ]
+  }
+]

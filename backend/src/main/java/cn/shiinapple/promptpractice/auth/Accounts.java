@@ -111,8 +111,12 @@ public class Accounts {
     void changePassword(String id, CharSequence next) {
         if (!validPassword(next)) throw new PracticeError(400, "INVALID_PROFILE");
         String hash = passwords.encode(next);
-        writes.execute(() -> jdbc.sql("UPDATE users SET password_hash = ? WHERE id = ? AND state = 'ACTIVE'")
-                .params(hash, id).update());
+        writes.execute(() -> {
+            jdbc.sql("UPDATE users SET password_hash = ? WHERE id = ? AND state = 'ACTIVE'")
+                    .params(hash, id).update();
+            return jdbc.sql("DELETE FROM email_tokens WHERE user_id = ? AND purpose = 'RESET_PASSWORD'")
+                    .param(id).update();
+        });
     }
 
     /**

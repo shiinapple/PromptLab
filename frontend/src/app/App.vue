@@ -5,11 +5,13 @@ import { categoryLabel, runTitle, statusSymbol } from '../practice/labels'
 import SettingsPanel from '../practice/SettingsPanel.vue'
 import type { EditorPrefs, Settings } from '../practice/settings'
 import { readSettings } from '../practice/settingsApi'
+import PublicCases from '../practice/PublicCases.vue'
 import ProblemPanel from '../practice/ProblemPanel.vue'
 import PromptPanel from '../practice/PromptPanel.vue'
 import DirectRunSection from '../practice/DirectRunSection.vue'
 import ManualRunSection from '../practice/ManualRunSection.vue'
 import ManualBatchSection from '../practice/ManualBatchSection.vue'
+import Coach from '../practice/Coach.vue'
 import CheckList from '../practice/CheckList.vue'
 import ProblemList from '../practice/ProblemList.vue'
 import BatchSummary from '../practice/BatchSummary.vue'
@@ -36,7 +38,7 @@ const {
   manual: { raw, confirmed, edit, importFile, grade },
   problems, view, problem, historical, publicCase, run, runGrading, runCheckNames, runReferenceNames, slot, prompt, restoreTemplate, preview, requestJson, snapshotDraft, mode, loading, settingsOpen,
   manualBatch, manualPasted, manualError, manualCommand, gradeManualBatch,
-  load, selectProblem, showList, selectCase, setMode, freeze, runAllCases, stopBatch, copyText, download, progress, batch,
+  discardDraft, load, selectProblem, showList, selectCase, setMode, freeze, runAllCases, retryBatch, canRetryBatch, stopBatch, copyText, download, progress, batch,
   accountMode, profile, authRequired, conflict, draftSaving, historyRevision, openRun, signedIn, signOut, accountDeleted, useServerDraft, overwriteDraft, copyDraftToCurrent, changeLocale,
 } = usePractice()
 
@@ -324,7 +326,11 @@ function startHorizontal(event: PointerEvent) {
             <section class="pane left" :aria-label="t('题目描述', 'Problem')">
               <div class="pane-head"><span>{{ t('题目描述', 'Problem') }}</span></div>
               <div class="pane-body">
-                <CourseLesson v-if="section === 'course'" :lesson="currentLesson" :done="lessonDone" />
+                <template v-if="section === 'course'">
+                  <CourseLesson :lesson="currentLesson" :done="lessonDone" />
+                  <PublicCases v-if="problem && publicCase && currentLesson.problem === problem.problemId"
+                    :problem="problem" :public-case="publicCase" :loading="loading || busy" @select-case="selectCase" />
+                </template>
                 <ProblemPanel v-else-if="problem && publicCase" :problem="problem" :public-case="publicCase" :historical="historical" :loading="loading"
                   :show-history="accountMode" @current="selectProblem(problem.problemId)" @select-case="selectCase">
                   <template #history>
@@ -353,10 +359,12 @@ function startHorizontal(event: PointerEvent) {
                 :title="t('拖动调整高度', 'Drag to resize height')" @pointerdown="startHorizontal" />
 
               <section class="pane result" :aria-label="t('测试', 'Test')">
-                <div class="pane-head"><span>{{ t('测试', 'Test') }}</span></div>
+                <div class="pane-head"><span>{{ t('测试', 'Test') }}</span>
+                  <button v-if="accountMode && problem && hasPractice" type="button" :disabled="busy || draftSaving || loading || !!conflict" @click="discardDraft">{{ t('清空草稿','Clear draft') }}</button>
+                </div>
                 <div class="pane-body">
                   <BatchSummary v-if="batch" :items="batch" :running="busy && batch.some(item => item.state === 'running' || item.state === 'waiting')"
-                    @open="openRun" @stop="stopBatch" />
+                    @open="openRun" @stop="stopBatch" :retryable="canRetryBatch" @retry="retryBatch" />
                   <ManualBatchSection v-if="manualBatch" v-model:pasted="manualPasted" :command="manualCommand" :busy="busy" :error="manualError"
                     @copy-command="copyText(manualCommand, () => t('命令已复制，粘贴到终端运行。', 'Command copied. Paste it into your terminal.'))" @grade="gradeManualBatch" />
 
@@ -392,10 +400,11 @@ function startHorizontal(event: PointerEvent) {
                       </div>
                       <pre id="graded-raw">{{ run.rawOutput }}</pre>
                     </template>
-                    <p v-if="typeof run.score === 'number' && run.checks?.some(check => !['json', 'schema', 'format'].includes(check.id))" id="run-score" class="score">
+                    <p v-if="typeof run.score === 'number'" id="run-score" class="score">
                       {{ t(`本用例得分 ${run.score} / 100`, `Case score ${run.score} / 100`) }}
                     </p>
                     <CheckList v-if="run.checks" :checks="run.checks" :names="runCheckNames" />
+                    <Coach v-if="run.status === 'COMPLETED'" :key="run.runId" :run="run" :store="store" :profile="connection" :transport="transport" />
                     <ReferencePanel v-if="run.references?.length" :matches="run.references" :names="runReferenceNames" />
                   </template>
 

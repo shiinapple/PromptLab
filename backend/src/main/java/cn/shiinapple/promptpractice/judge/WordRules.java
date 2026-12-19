@@ -27,6 +27,9 @@ final class WordRules {
         List<String> words = new ArrayList<>();
         for (JsonNode word : rule.path("words")) words.add(word.stringValue(""));
         return switch (rule.path("op").stringValue("")) {
+            // Publication fixtures only. User submissions never call this verifier.
+            case "answer", "owners", "quoteFrom", "checklist", "audience", "allowedWords" ->
+                    lesson(id, text, rule, words);
             case "sentenceCount" -> {
                 int want = rule.path("equals").intValue();
                 int count = (int) SENTENCE_END.splitAsStream(text).filter(part -> !part.isBlank()).count();
@@ -94,5 +97,60 @@ final class WordRules {
 
     private static String fold(String text, boolean fold) {
         return fold ? text.toLowerCase(Locale.ROOT) : text;
+    }
+
+    private static Check lesson(String id, String text, JsonNode rule, List<String> words) {
+        String expected = rule.path("expected").stringValue("");
+        var lines = text.lines().map(String::strip).filter(s -> !s.isEmpty()).toList();
+        String op = rule.path("op").stringValue();
+        boolean ok = switch (op) {
+            case "answer" -> {
+                var answer = Pattern.compile("<answer>([^<>]*)</answer>").matcher(text);
+                yield answer.find() && expected.equals(answer.group(1).strip())
+                        && text.indexOf("<answer>") == text.lastIndexOf("<answer>")
+                        && text.indexOf("</answer>") == text.lastIndexOf("</answer>");
+            }
+            case "owners" -> lines.size() == words.size()
+                    && words.stream().allMatch(name -> lines.stream().filter(line -> line.contains(name)).count() == 1)
+                    && lines.stream().allMatch(line -> words.stream().filter(line::contains).count() == 1
+                    && words.stream().filter(line::contains).anyMatch(name ->
+                            line.replace(name, "").codePoints().anyMatch(Character::isLetter)));
+            case "quoteFrom" -> {
+                var quote = Pattern.compile("「([^「」]+)」").matcher(text);
+                int count = 0;
+                boolean valid = true;
+                while (quote.find()) {
+                    count++;
+                    valid &= !quote.group(1).isBlank() && expected.contains(quote.group(1));
+                }
+                yield valid && count > 0 && count * 2 == text.chars().filter(c -> c == '「' || c == '」').count();
+            }
+            case "checklist" -> {
+                int first = Math.max(0, lines.size() - words.size());
+                var tail = lines.subList(first, lines.size());
+                String ending = ".*[：:]\\s*(未)?通过[。.]?";
+                yield (first == 0 || !lines.get(first - 1).matches(ending)) && tail.stream().allMatch(s -> s.matches(ending))
+                        && words.stream().allMatch(name -> tail.stream().anyMatch(line ->
+                        line.replaceFirst("^[\\d.\\s、)）-]+", "").split("[：:]", 2)[0].strip().equals(name)));
+            }
+            case "audience" -> {
+                String[] sections = text.split("顾客版：", -1);
+                String[] staff = sections[0].split("店员版：", -1);
+                yield sections.length == 2 && !sections[1].isBlank() && staff.length > 1 && !staff[1].isBlank()
+                        && words.stream().noneMatch(sections[1]::contains);
+            }
+            case "allowedWords" -> {
+                var tokens = Pattern.compile("[a-z]+|[^a-z\\s.,!?;:\"'()\\-]", Pattern.UNICODE_CHARACTER_CLASS)
+                        .matcher(text.toLowerCase(Locale.ROOT));
+                var allowed = new java.util.HashSet<>(words);
+                boolean valid = tokens.find();
+                if (valid) do {
+                    valid = allowed.contains(tokens.group());
+                } while (valid && tokens.find());
+                yield valid;
+            }
+            default -> throw new IllegalArgumentException(op);
+        };
+        return ok ? Check.pass(id, "") : new Check(id, "", "FAIL", op, java.util.Map.of(), java.util.Map.of());
     }
 }

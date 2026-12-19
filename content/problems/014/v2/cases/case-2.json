@@ -1,0 +1,23 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "weeklyDraft": "上周新增订单 18 单，陈雨周三完成盘点。"
+  },
+  "assertions": [
+    {
+      "id": "checklist",
+      "op": "checklist",
+      "label": {
+        "zh-CN": "四项检查与结论",
+        "en": "Four checklist results"
+      },
+      "words": [
+        "负责人",
+        "日期",
+        "数字",
+        "结论"
+      ]
+    }
+  ]
+}

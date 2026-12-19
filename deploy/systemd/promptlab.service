@@ -8,8 +8,8 @@ Type=simple
 User=promptlab
 Group=promptlab
 EnvironmentFile=/etc/promptlab/runtime.env
-# Optional extra env (lab keeps model-test variables here); "-" means it may be absent.
-EnvironmentFile=-/etc/promptlab/deepseek.env
+# SMTP is optional and separate from the environment shared with backup jobs.
+EnvironmentFile=-/etc/promptlab/mail.env
 # Unbraced $JAVA_OPTS is split on whitespace; quote the whole assignment so systemd keeps every flag.
 # runtime.env may override it (lab uses -Xmx384m).
 Environment="JAVA_OPTS=-Xms128m -Xmx512m -XX:+ExitOnOutOfMemoryError"

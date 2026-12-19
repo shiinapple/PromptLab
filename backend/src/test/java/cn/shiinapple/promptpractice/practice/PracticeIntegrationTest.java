@@ -73,13 +73,13 @@ class PracticeIntegrationTest {
     }
 
     @Test
-    void readsBothLocalesWithoutExposingRulesAndRetainsExactRunState() throws Exception {
+    void readsBothLocalesWithPublicRulesAndRetainsExactRunState() throws Exception {
         var english = get("/api/problems/002?locale=en").body();
         var chinese = get("/api/problems/002").body();
         assertThat(english.path("title").stringValue()).isEqualTo("Requirements to Test Cases");
         assertThat(chinese.path("locale").stringValue()).isEqualTo("zh-CN");
         assertThat(english.at("/cases/0/variables")).isEqualTo(chinese.at("/cases/0/variables"));
-        assertThat(english.toString()).doesNotContain("assertions", "mapEquals", "expectedValid\":", "schema");
+        assertThat(english.toString()).contains("assertions", "mapEquals", "schema").doesNotContain("fixtures");
         assertThat(english.at("/cases/0/checks").toString()).isEqualTo("""
                 [{"id":"case-count","label":"Item count of /cases"},\
                 {"id":"unique-lengths","label":"Unique /length in /cases"},\
@@ -206,7 +206,7 @@ class PracticeIntegrationTest {
         assertThat(published.path("version").intValue()).isEqualTo(2);
         assertThat(published.path("cases")).extracting(item -> item.path("caseId").stringValue())
                 .containsExactly("case-1", "case-2");
-        assertThat(published.toString()).doesNotContain("assertions", "fixtures", "mapEquals", "rawOutput");
+        assertThat(published.toString()).contains("assertions", "mapEquals").doesNotContain("fixtures", "rawOutput");
         var historical = get("/api/problems/002?version=1").body();
         assertThat(historical.path("version").intValue()).isEqualTo(1);
         assertThat(historical.path("publishedVersion").intValue()).isEqualTo(2);
@@ -359,10 +359,10 @@ class PracticeIntegrationTest {
         String canceled = id(create(UUID.randomUUID().toString(), "{{requirement}}"));
         assertThat(post("/api/runs/" + canceled + "/result", Map.of("status", "CANCELED"), null, token)
                 .body().path("status").stringValue()).isEqualTo("CANCELED");
-        var other = new PracticeRuns(jdbc, transactionManager, catalog, judge, "another-fixture", Clock.systemUTC());
+        var other = new PracticeRuns(jdbc, transactionManager, catalog, "another-fixture", Clock.systemUTC());
         other.run(null);
         assertThatThrownBy(() -> other.get(id)).isInstanceOf(PracticeError.class).hasMessage("RESOURCE_NOT_FOUND");
-        assertThatThrownBy(() -> other.submit(id, new PracticeRuns.Submission("CANCELED", null, null, Map.of())))
+        assertThatThrownBy(() -> other.submit(id, new PracticeRuns.Submission("CANCELED", null, null, Map.of(), null)))
                 .isInstanceOf(PracticeError.class).hasMessage("RESOURCE_NOT_FOUND");
     }
 
@@ -392,7 +392,7 @@ class PracticeIntegrationTest {
     @Test
     void rechecksExpiryAfterWaitingForSqliteWriteReservation() throws Exception {
         var clock = new ManualClock();
-        var service = new PracticeRuns(jdbc, transactionManager, catalog, judge, "expiry-fixture", clock);
+        var service = new PracticeRuns(jdbc, transactionManager, catalog, "expiry-fixture", clock);
         service.run(null);
         String key = UUID.randomUUID().toString();
         var intent = new PracticeRuns.Create("002", 2, "case-1", "D0", Map.of("user", "{{requirement}}"));
@@ -400,7 +400,8 @@ class PracticeIntegrationTest {
         long expires = Instant.parse(created.expiresAt()).toEpochMilli();
         clock.now.set(expires - 100);
         clock.watch = true;
-        var submit = new PracticeRuns.Submission("COMPLETED", "{}", null, Map.of());
+        var submit = new PracticeRuns.Submission("COMPLETED", "{}", null, Map.of(),
+                PracticeRuns.JSON.readTree("{\"verdict\":\"FORMAT_ERROR\",\"score\":0,\"checks\":[{\"id\":\"schema\",\"status\":\"FAIL\"}]}"));
         try (var connection = data.getConnection(); var statement = connection.createStatement();
                 var threads = Executors.newSingleThreadExecutor()) {
             statement.execute("BEGIN IMMEDIATE");
@@ -461,7 +462,35 @@ class PracticeIntegrationTest {
     }
 
     private Response complete(String id, String raw) throws Exception {
-        return post("/api/runs/" + id + "/result", Map.of("status", "COMPLETED", "rawOutput", raw), null, token);
+        // Build a browser-shaped request from the fixture oracle. The real browser is covered by the TS fixture suite.
+        var run = get("/api/runs/" + id).body();
+        var pack = catalog.loadVersion(run.path("problemId").stringValue(), run.path("version").intValue());
+        var rules = pack.findCase(run.path("caseId").stringValue()).assertions();
+        var feedback = raw.length() > 85000 ? Map.of() : grade(raw, pack, rules);
+        return post("/api/runs/" + id + "/result", Map.of("status", "COMPLETED", "rawOutput", raw,
+                "judgement", feedback), null, token);
+    }
+
+    private Map<String, Object> grade(String raw, cn.shiinapple.promptpractice.problem.ProblemPackages.ProblemPack pack, tools.jackson.databind.JsonNode rules) {
+        var result = judge.judge(raw, JudgeService.OutputMode.of(pack.problem()), pack.schema(), rules, null);
+        return Map.of("verdict", result.verdict(), "checks", result.checks(), "score", result.score());
+    }
+
+    @Test
+    void acceptsClientFeedbackWithoutRejudgingAndRejectsForeignChecks() throws Exception {
+        String id = id(create(UUID.randomUUID().toString(), "{{requirement}}"));
+        String path = "/api/runs/" + id + "/result";
+        assertThat(post(path, Map.of("status","COMPLETED","rawOutput","{}"), null, token).status()).isEqualTo(422);
+        var pack = catalog.loadPublished("002");
+        var rules = pack.findCase("case-1").assertions();
+        var output = pack.findCase("case-1").fixtures().get(0).path("rawOutput").stringValue();
+        var valid = grade(output, pack, rules);
+        var invalid = Map.of("verdict", "PASSED", "score", 100, "checks", java.util.List.of(Map.of("id","alien","status","PASS")));
+        assertThat(post(path, Map.of("status","COMPLETED","rawOutput","{}", "judgement",invalid), null, token).status()).isEqualTo(422);
+        var saved = post(path, Map.of("status","COMPLETED","rawOutput","{}", "judgement",valid), null, token);
+        assertThat(saved.body().path("judgedBy").stringValue()).isEqualTo("client");
+        assertThat(saved.body().path("score").intValue()).isEqualTo(100);
+        assertThat(complete(id,"{}").status()).isEqualTo(409);
     }
 
     private Response create(String key, String prompt) throws Exception {

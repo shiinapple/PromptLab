@@ -1,0 +1,16 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "下周增设取餐窗口，林晓负责排班。",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "negative",
+    "rawOutput": "我们要开会。现在开始。",
+    "verdict": "WRONG_ANSWER",
+    "failedCheckIds": [
+      "one-sentence"
+    ]
+  }
+]

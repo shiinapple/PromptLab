@@ -1,0 +1,19 @@
+{
+  "caseId": "case-2",
+  "inputLocale": "zh-CN",
+  "variables": {
+    "meetingNotes": "周五例会：午间排队时间缩短两分钟。下周增加一个取餐窗口，林晓负责安排轮班。"
+  },
+  "assertions": [
+    {
+      "id": "one-sentence",
+      "op": "sentenceCount",
+      "equals": 1
+    },
+    {
+      "id": "max-40-chars",
+      "op": "maxChars",
+      "max": 40
+    }
+  ]
+}

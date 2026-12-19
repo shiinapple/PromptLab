@@ -1,0 +1,7 @@
+{
+  "title": "Graduation: Only the Given Words",
+  "description": "Write a story using only the 29 listed English words, ignoring case. Common English punctuation is allowed. Maximum 120 characters excluding whitespace. Word list: the, a, cat, dog, sun, run, big, red, see, is, it, we, go, to, in, on, and, can, hat, bed, fun, up, down, not, you, he, she, so, yes",
+  "defaultSlots": {
+    "system": "You are a writing assistant."
+  }
+}

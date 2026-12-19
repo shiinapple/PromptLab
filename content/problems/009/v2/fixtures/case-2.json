@@ -1,0 +1,14 @@
+[
+  {
+    "id": "positive",
+    "rawOutput": "{\"owner\":\"小陈\",\"task\":\"归档发票\",\"due\":\"下周二\",\"priority\":\"中\"}",
+    "verdict": "PASSED",
+    "failedCheckIds": []
+  },
+  {
+    "id": "invalid",
+    "rawOutput": "{}",
+    "verdict": "FORMAT_ERROR",
+    "failedCheckIds": []
+  }
+]

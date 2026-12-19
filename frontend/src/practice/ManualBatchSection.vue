@@ -2,19 +2,20 @@
 import { ref } from 'vue'
 import { t } from '../i18n/locale'
 import Dialog from '../ui/Dialog.vue'
-import { SETUP_COMMAND } from './manualCommand'
+import { SETUP_COMMAND, SESSION_COMMAND } from './manualCommand'
 
 // 手动运行全部用例：在自己的终端里运行命令，再把终端打印的全部内容粘贴回来一次判题。
-// 命令不含 Key；Key 通过“设置 API Key”的一次性命令保存在本机配置文件里。
+// 命令不含 Key；Key 默认仅在当前终端生效，持久化需勾选。
 defineProps<{ command: string; pasted: string; busy: boolean; error: string | null }>()
 defineEmits<{ copyCommand: []; 'update:pasted': [value: string]; grade: [] }>()
 
 const setupOpen = ref(false)
 const setupCopied = ref(false)
+const remember = ref(false)
 
 async function copySetup() {
   try {
-    await navigator.clipboard.writeText(SETUP_COMMAND)
+    await navigator.clipboard.writeText(remember.value ? SETUP_COMMAND : SESSION_COMMAND)
     setupCopied.value = true
   } catch {
     setupCopied.value = false
@@ -50,9 +51,14 @@ async function copySetup() {
     </div>
     <Dialog v-if="setupOpen" width="640px" @close="setupOpen = false">
       <h2>{{ t('设置 API Key', 'Set API key') }}</h2>
-      <p class="help">{{ t('在终端里粘贴并运行下面的命令。终端会依次询问 Key、模型 ID 和接口地址；Key 只在终端输入，保存到你电脑的 ~/.config/promptlab/env（只有你能读），网页不会接触它。',
-        'Paste and run this command in your terminal. It asks for the key, model ID and endpoint. The key is typed in the terminal and saved to ~/.config/promptlab/env (readable only by you); the page never sees it.') }}</p>
-      <pre class="setup">{{ SETUP_COMMAND }}</pre>
+      <p class="help">{{ t('适用于 zsh 和 Bash。默认只在当前终端生效，关闭终端后清除。','For zsh and Bash. By default, credentials last only until you close the terminal.') }}</p>
+      <label><input type="checkbox" v-model="remember" @change="setupCopied=false">{{ t('保存到本机并覆盖 ~/.config/promptlab/env（明文，仅本人可读）','Save in plaintext and overwrite ~/.config/promptlab/env (owner only)') }}</label>
+      <pre class="setup">{{ remember ? SETUP_COMMAND : SESSION_COMMAND }}</pre>
+      <details><summary>{{ t('清除本机配置','Clear local settings') }}</summary>
+        <p>{{ t('这会清空 PromptLab 的本地配置文件。','This empties the local PromptLab settings file.') }}</p>
+        <pre>unset PROMPTLAB_KEY PROMPTLAB_MODEL PROMPTLAB_BASE_URL
+if [ -f ~/.config/promptlab/env ]; then : &gt; ~/.config/promptlab/env; fi</pre>
+      </details>
       <div class="actions">
         <button type="button" class="primary" @click="copySetup">{{ setupCopied ? t('已复制', 'Copied') : t('复制设置命令', 'Copy setup command') }}</button>
         <button type="button" @click="setupOpen = false">{{ t('关闭', 'Close') }}</button>
